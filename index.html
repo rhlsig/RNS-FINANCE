@@ -9582,6 +9582,243 @@
     })();
   </script>
 <!-- END OF PART 6C -->
+  <!-- START OF PART 6D (SUPABASE REAL ADMIN EMAIL/PASSWORD LOGIN + LOGOUT) -->
+  <!-- SECURE SUPABASE ADMIN LOGIN MODAL -->
+  <div id="rnsAdminLoginModal" class="fixed inset-0 bg-black/80 z-[120] hidden items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 border-2 border-emerald-600 shadow-2xl space-y-4 text-xs">
+      <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-emerald-700 text-white flex items-center justify-center text-base shadow">
+            <i class="fa-solid fa-shield-halved"></i>
+          </div>
+          <div>
+            <h3 class="font-extrabold text-sm text-slate-900 dark:text-white">RNS FINANCE — Secure Admin Login</h3>
+            <p class="text-[10.5px] text-emerald-700 dark:text-emerald-400 font-semibold">Protected by Supabase Authentication</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeRnsAdminLoginModal()" class="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-rose-600 hover:text-white font-extrabold text-xs">✕</button>
+      </div>
+
+      <form id="rnsAdminLoginForm" onsubmit="submitRnsAdminLogin(event)" class="space-y-3">
+        <div>
+          <label class="block font-extrabold text-slate-700 dark:text-slate-200 mb-1">Admin Email ID *</label>
+          <input type="email" id="rnsAdminEmailInput" required autocomplete="username" placeholder="Enter your Supabase Admin Email" class="w-full rounded-xl border-2 border-slate-300 dark:border-slate-700 px-3 py-2 font-bold text-xs">
+        </div>
+
+        <div>
+          <label class="block font-extrabold text-slate-700 dark:text-slate-200 mb-1">Admin Password *</label>
+          <div class="flex gap-1.5">
+            <input type="password" id="rnsAdminPassInput" required autocomplete="current-password" placeholder="Enter your secure password" class="flex-grow rounded-xl border-2 border-slate-300 dark:border-slate-700 px-3 py-2 font-bold text-xs">
+            <button type="button" onclick="toggleRnsAdminPassVisibility()" title="Show/Hide Password" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold">👁️</button>
+          </div>
+        </div>
+
+        <div id="rnsAdminLoginError" class="hidden p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-400 text-rose-700 dark:text-rose-200 font-bold text-[11px]"></div>
+
+        <button type="submit" id="btnRnsAdminLoginSubmit" class="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs shadow-lg flex items-center justify-center gap-2">
+          <i class="fa-solid fa-lock-open"></i> Verify & Open Owner Portal
+        </button>
+      </form>
+
+      <div class="text-[10.5px] text-slate-500 text-center border-t border-slate-200 dark:border-slate-800 pt-2">
+        🔒 Authorized Admin Only • Zero Password Stored in HTML Code
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function installRnsSupabaseAdminAuthPatch() {
+      if (window._RNS_PART6D_AUTH_INSTALLED) return;
+      window._RNS_PART6D_AUTH_INSTALLED = true;
+
+      window._RNS_ADMIN_SESSION_VERIFIED = false;
+      window._RNS_ADMIN_EMAIL = '';
+
+      // 1. Upgrade shared Supabase client with persistent Admin Auth session (0 extra egress for customers)
+      let authEnabledSupabaseClient = null;
+      window.getSupabase = function() {
+        if (!authEnabledSupabaseClient && window.supabase && typeof window.supabase.createClient === 'function') {
+          authEnabledSupabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+            auth: {
+              persistSession: true,
+              autoRefreshToken: true,
+              detectSessionInUrl: false,
+              storageKey: 'rns_finance_admin_auth_v1'
+            }
+          });
+        }
+        return authEnabledSupabaseClient;
+      };
+
+      function updateAdminPortalHeaderState(isLoggedIn, emailStr = '') {
+        const navBtn = document.getElementById('btnOwnerPortal');
+        if (navBtn) {
+          navBtn.innerText = isLoggedIn ? '🔓 Owner Portal' : '🔒 Owner Portal';
+        }
+        ensureOwnerLogoutButtonInjected(emailStr);
+      }
+
+      function ensureOwnerLogoutButtonInjected(emailStr = '') {
+        const ownerSec = document.getElementById('ownerPortalSection');
+        if (!ownerSec) return;
+        const backupBtn = ownerSec.querySelector('button[onclick*="downloadFullJsonBackup"]');
+        if (!backupBtn || !backupBtn.parentElement) return;
+
+        let logoutBtn = document.getElementById('btnRnsAdminLogout');
+        if (!logoutBtn) {
+          logoutBtn = document.createElement('button');
+          logoutBtn.type = 'button';
+          logoutBtn.id = 'btnRnsAdminLogout';
+          logoutBtn.setAttribute('onclick', 'logoutRnsAdmin()');
+          logoutBtn.className = 'px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold shadow flex items-center gap-1';
+          backupBtn.parentElement.appendChild(logoutBtn);
+        }
+        const shortEmail = emailStr ? ` (${emailStr.split('@')[0]})` : '';
+        logoutBtn.innerHTML = `<i class="fa-solid fa-right-from-bracket"></i> Logout Admin${escapeHtml(shortEmail)}`;
+      }
+
+      window.toggleRnsAdminPassVisibility = function() {
+        const inp = document.getElementById('rnsAdminPassInput');
+        if (!inp) return;
+        inp.type = (inp.type === 'password') ? 'text' : 'password';
+      };
+
+      window.openRnsAdminLoginModal = function() {
+        const modal = document.getElementById('rnsAdminLoginModal');
+        const errBox = document.getElementById('rnsAdminLoginError');
+        if (errBox) { errBox.classList.add('hidden'); errBox.innerText = ''; }
+        if (modal) {
+          modal.classList.remove('hidden');
+          modal.classList.add('flex');
+          setTimeout(() => {
+            const emailEl = document.getElementById('rnsAdminEmailInput');
+            if (emailEl) emailEl.focus();
+          }, 80);
+        }
+      };
+
+      window.closeRnsAdminLoginModal = function() {
+        const modal = document.getElementById('rnsAdminLoginModal');
+        const passEl = document.getElementById('rnsAdminPassInput');
+        if (passEl) passEl.value = '';
+        if (modal) {
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+        }
+      };
+
+      // 2. Replace old '7402' PIN prompt with real Supabase Authentication check
+      window.openOwnerPortalPrompt = async function() {
+        const sb = getSupabase();
+        if (!sb || !sb.auth) {
+          return alert('❌ Supabase Auth SDK load nahi hua. Kripya internet check karke page refresh karein.');
+        }
+        try {
+          const { data } = await sb.auth.getSession();
+          if (data && data.session && data.session.user) {
+            window._RNS_ADMIN_SESSION_VERIFIED = true;
+            window._RNS_ADMIN_EMAIL = data.session.user.email || '';
+            updateAdminPortalHeaderState(true, window._RNS_ADMIN_EMAIL);
+            switchMainView('owner');
+            showCloudNotification('✅ Admin Session Active — Welcome to Owner Portal!');
+            return;
+          }
+        } catch (e) {}
+
+        window._RNS_ADMIN_SESSION_VERIFIED = false;
+        openRnsAdminLoginModal();
+      };
+
+      // 3. Verify Admin Email + Password directly on Supabase Auth server
+      window.submitRnsAdminLogin = async function(e) {
+        e.preventDefault();
+        const emailEl = document.getElementById('rnsAdminEmailInput');
+        const passEl = document.getElementById('rnsAdminPassInput');
+        const errBox = document.getElementById('rnsAdminLoginError');
+        const btn = document.getElementById('btnRnsAdminLoginSubmit');
+
+        const email = emailEl ? emailEl.value.trim() : '';
+        const password = passEl ? passEl.value : '';
+        if (!email || !password) return;
+
+        if (errBox) { errBox.classList.add('hidden'); errBox.innerText = ''; }
+        if (btn) {
+          btn.disabled = true;
+          btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verifying with Supabase...';
+        }
+
+        try {
+          const sb = getSupabase();
+          const { data, error } = await sb.auth.signInWithPassword({ email, password });
+          if (error || !data || !data.session) {
+            throw new Error(error ? error.message : 'Invalid login credentials');
+          }
+
+          window._RNS_ADMIN_SESSION_VERIFIED = true;
+          window._RNS_ADMIN_EMAIL = (data.user && data.user.email) ? data.user.email : email;
+          closeRnsAdminLoginModal();
+          updateAdminPortalHeaderState(true, window._RNS_ADMIN_EMAIL);
+          switchMainView('owner');
+          showCloudNotification('✅ Supabase Admin Login Successful!');
+        } catch (err) {
+          if (errBox) {
+            errBox.innerText = '❌ Login Failed: गलत Admin Email या Password! (' + (err.message || 'Invalid credentials') + ')';
+            errBox.classList.remove('hidden');
+          }
+        } finally {
+          if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-lock-open"></i> Verify & Open Owner Portal';
+          }
+        }
+      };
+
+      // 4. Secure 1-Click Admin Logout
+      window.logoutRnsAdmin = async function() {
+        if (!confirm('🔒 क्या आप Owner Portal से Logout करना चाहते हैं?')) return;
+        try {
+          const sb = getSupabase();
+          if (sb && sb.auth) await sb.auth.signOut();
+        } catch (e) {}
+        window._RNS_ADMIN_SESSION_VERIFIED = false;
+        window._RNS_ADMIN_EMAIL = '';
+        updateAdminPortalHeaderState(false, '');
+        switchCustomerTab('new');
+        showCloudNotification('🔒 Admin Logged Out Safely!');
+      };
+
+      // 5. Guard switchMainView so nobody can force-open Owner Portal without valid Supabase session
+      if (typeof window.switchMainView === 'function') {
+        const prevSwitchMainView = window.switchMainView;
+        window.switchMainView = function(view) {
+          if (view === 'owner' && !window._RNS_ADMIN_SESSION_VERIFIED) {
+            openRnsAdminLoginModal();
+            return;
+          }
+          prevSwitchMainView(view);
+          if (view === 'owner') {
+            setTimeout(() => ensureOwnerLogoutButtonInjected(window._RNS_ADMIN_EMAIL), 80);
+          }
+        };
+      }
+
+      // 6. Lightweight local session check on load (reads localStorage only — 0 bytes egress)
+      window.addEventListener('DOMContentLoaded', async () => {
+        try {
+          const sb = getSupabase();
+          if (sb && sb.auth) {
+            const { data } = await sb.auth.getSession();
+            if (data && data.session && data.session.user) {
+              window._RNS_ADMIN_SESSION_VERIFIED = true;
+              window._RNS_ADMIN_EMAIL = data.session.user.email || '';
+              updateAdminPortalHeaderState(true, window._RNS_ADMIN_EMAIL);
+            }
+          }
+        } catch (e) {}
+      });
+    })();
+  </script>
+<!-- END OF PART 6D -->
 </body>
 </html>
 <!-- END OF PART 6B -->
