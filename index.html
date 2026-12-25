@@ -9819,6 +9819,2658 @@
     })();
   </script>
 <!-- END OF PART 6D -->
+  <!-- START OF PART 6E-1 (CLOUD SCHEMA + OWNER RESET PASSWORD + LOGO & BANNERS + STATEMENT REPLACE + RUNNING LOCK + COLLECT DATE FIX) -->
+  <script>
+    (function installRnsPart6E1() {
+      if (window._RNS_PART6E1_INSTALLED) return;
+      window._RNS_PART6E1_INSTALLED = true;
+
+      // ========================================================================
+      // 1. SHARED UTILITIES (PURE-JS SHA-256, IMAGE COMPRESSOR, DATE HELPERS)
+      // ========================================================================
+      function pureSha256(ascii) {
+        function rightRotate(v, amount) { return (v >>> amount) | (v << (32 - amount)); }
+        const maxWord = Math.pow(2, 32);
+        let result = '';
+        const words = [];
+        const asciiBitLength = ascii.length * 8;
+        const hash = [];
+        const k = [];
+        let primeCounter = 0;
+        const isComposite = {};
+        for (let candidate = 2; primeCounter < 64; candidate++) {
+          if (!isComposite[candidate]) {
+            for (let i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+            hash[primeCounter] = (Math.pow(candidate, 0.5) * maxWord) | 0;
+            k[primeCounter++] = (Math.pow(candidate, 1 / 3) * maxWord) | 0;
+          }
+        }
+        ascii += '\x80';
+        while (ascii.length % 64 - 56) ascii += '\x00';
+        for (let i = 0; i < ascii.length; i++) {
+          const j = ascii.charCodeAt(i);
+          if (j >> 8) return '';
+          words[i >> 2] |= j << ((3 - i) % 4) * 8;
+        }
+        words[words.length] = ((asciiBitLength / maxWord) | 0);
+        words[words.length] = (asciiBitLength);
+        for (let j = 0; j < words.length;) {
+          const w = words.slice(j, j += 16);
+          const oldHash = hash.slice(0);
+          for (let i = 0; i < 64; i++) {
+            const w15 = w[i - 15], w2 = w[i - 2];
+            const a = hash[0], e = hash[4];
+            const temp1 = hash[7]
+              + (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25))
+              + ((e & hash[5]) ^ ((~e) & hash[6]))
+              + k[i]
+              + (w[i] = (i < 16) ? w[i] : (
+                w[i - 16]
+                + (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3))
+                + w[i - 7]
+                + (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))
+              ) | 0);
+            const temp2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22))
+              + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+            hash[7] = hash[6]; hash[6] = hash[5]; hash[5] = hash[4];
+            hash[4] = (hash[3] + temp1) | 0;
+            hash[3] = hash[2]; hash[2] = hash[1]; hash[1] = hash[0];
+            hash[0] = (temp1 + temp2) | 0;
+          }
+          for (let i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+        }
+        for (let i = 0; i < 8; i++) {
+          for (let j = 3; j + 1; j--) {
+            const b = (hash[i] >> (j * 8)) & 255;
+            result += ((b < 16) ? 0 : '') + b.toString(16);
+          }
+        }
+        return result;
+      }
+
+      function hashCustomerPassword(raw) {
+        const clean = String(raw || '').trim();
+        const utf8 = unescape(encodeURIComponent('RNS_FIN_SALT_2026::' + clean));
+        return pureSha256(utf8);
+      }
+
+      function toHtmlDateValue(dateStr) {
+        if (!dateStr) return new Date().toISOString().split('T')[0];
+        const s = String(dateStr).trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+        const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+        if (m) {
+          const dd = m[1].padStart(2, '0');
+          const mm = m[2].padStart(2, '0');
+          const yyyy = m[3];
+          return `${yyyy}-${mm}-${dd}`;
+        }
+        const parsed = new Date(s);
+        if (!isNaN(parsed.getTime())) {
+          return parsed.toISOString().split('T')[0];
+        }
+        return new Date().toISOString().split('T')[0];
+      }
+
+      function formatDisplayDate(dateStr) {
+        if (!dateStr) return '—';
+        const iso = toHtmlDateValue(dateStr);
+        const parts = iso.split('-');
+        if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
+        return String(dateStr);
+      }
+
+      function getLastPaymentDate(app) {
+        if (!app) return 'No payment yet';
+        if (app.emis && app.emis.length > 0) {
+          const lastEmi = app.emis[app.emis.length - 1];
+          if (lastEmi && lastEmi.date) return formatDisplayDate(lastEmi.date);
+        }
+        if (app.lastPaymentDate) return formatDisplayDate(app.lastPaymentDate);
+        return 'No payment yet';
+      }
+
+      function getEmiDueDay(app) {
+        const db = getCloudData();
+        const cfg = (app && db.orderAgreements && db.orderAgreements[app.orderId])
+          ? db.orderAgreements[app.orderId]
+          : (db.agreementSettings || {});
+        const d = parseInt(cfg.emiDate, 10);
+        return (d >= 1 && d <= 28) ? d : 5;
+      }
+
+      function getNextEmiDueDate(app) {
+        if (!app) return '—';
+        if (app.status === 'Loan Closed') return 'Loan Closed (Nil)';
+        if (app.status === 'Rejected') return '—';
+        const dueDay = getEmiDueDay(app);
+        const now = new Date();
+        let targetYear = now.getFullYear();
+        let targetMonth = now.getMonth();
+
+        if (app.emis && app.emis.length > 0) {
+          const lastEmi = app.emis[app.emis.length - 1];
+          const lastIso = toHtmlDateValue(lastEmi.date);
+          const p = lastIso.split('-').map(Number);
+          if (p.length === 3 && !isNaN(p[0])) {
+            targetYear = p[0];
+            targetMonth = p[1]; // next month (0-indexed = currentMonth + 1)
+            if (targetMonth > 11) { targetMonth = 0; targetYear++; }
+          }
+        } else {
+          if (now.getDate() > dueDay) {
+            targetMonth++;
+            if (targetMonth > 11) { targetMonth = 0; targetYear++; }
+          }
+        }
+        const dt = new Date(targetYear, targetMonth, dueDay);
+        const dd = String(dt.getDate()).padStart(2, '0');
+        const mm = String(dt.getMonth() + 1).padStart(2, '0');
+        const yyyy = dt.getFullYear();
+        return `${dd}/${mm}/${yyyy} (${getOrdinalSuffix(dueDay)} of Month)`;
+      }
+
+      function isLoanLocked(app) {
+        return Boolean(app && ['Loan Running', 'Loan Closed'].includes(app.status));
+      }
+
+      function compressImageToBlob(file, maxW = 1280, maxH = 540, quality = 0.78, forceMime = 'image/jpeg') {
+        return new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const img = new Image();
+            img.onload = () => {
+              const ratio = Math.min(1, maxW / img.width, maxH / img.height);
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.max(1, Math.round(img.width * ratio));
+              canvas.height = Math.max(1, Math.round(img.height * ratio));
+              const ctx = canvas.getContext('2d');
+              if (forceMime === 'image/jpeg') {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+              }
+              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+              canvas.toBlob((blob) => {
+                resolve(blob || file);
+              }, forceMime, quality);
+            };
+            img.onerror = () => resolve(file);
+            img.src = ev.target.result;
+          };
+          reader.onerror = () => resolve(file);
+          reader.readAsDataURL(file);
+        });
+      }
+
+      window.RNS6E = {
+        hashCustomerPassword,
+        toHtmlDateValue,
+        formatDisplayDate,
+        getLastPaymentDate,
+        getEmiDueDay,
+        getNextEmiDueDate,
+        isLoanLocked,
+        compressImageToBlob,
+        selectedResetAccId: '',
+        resetSearchText: ''
+      };
+
+      // ========================================================================
+      // 2. CLOUD SCHEMA & MERGE EXTENSION (ZERO DATA LOSS ON MULTI-DEVICE SYNC)
+      // ========================================================================
+      const origGetCloudData = window.getCloudData;
+      window.getCloudData = function() {
+        const db = origGetCloudData();
+        if (!Array.isArray(db.customerAccounts)) db.customerAccounts = [];
+        if (!Array.isArray(db.deletedCustomerAccountIds)) db.deletedCustomerAccountIds = [];
+        if (!db.siteBranding || typeof db.siteBranding !== 'object') {
+          db.siteBranding = { logoUrl: '', banners: [], updatedAt: 0 };
+        }
+        if (!Array.isArray(db.siteBranding.banners)) db.siteBranding.banners = [];
+        if (!Array.isArray(db.investorWithdrawRequests)) db.investorWithdrawRequests = [];
+        if (!Array.isArray(db.deletedWithdrawIds)) db.deletedWithdrawIds = [];
+        return db;
+      };
+
+      const origMergeCloudDatabases = window.mergeCloudDatabases;
+      window.mergeCloudDatabases = function(localDB, remoteDB) {
+        const merged = origMergeCloudDatabases(localDB, remoteDB);
+        if (!remoteDB || typeof remoteDB !== 'object') return merged;
+
+        const delAccIds = Array.from(new Set([
+          ...(localDB.deletedCustomerAccountIds || []),
+          ...(remoteDB.deletedCustomerAccountIds || [])
+        ]));
+        merged.deletedCustomerAccountIds = delAccIds;
+
+        const accMap = new Map();
+        [...(localDB.customerAccounts || []), ...(remoteDB.customerAccounts || [])].forEach(acc => {
+          if (!acc || !acc.id || delAccIds.includes(acc.id)) return;
+          const ex = accMap.get(acc.id);
+          if (!ex || (acc.updatedAt || 0) >= (ex.updatedAt || 0)) {
+            accMap.set(acc.id, acc);
+          }
+        });
+        merged.customerAccounts = Array.from(accMap.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+        const localBrand = (localDB && localDB.siteBranding) ? localDB.siteBranding : { logoUrl: '', banners: [], updatedAt: 0 };
+        const remoteBrand = (remoteDB && remoteDB.siteBranding) ? remoteDB.siteBranding : { logoUrl: '', banners: [], updatedAt: 0 };
+        merged.siteBranding = (remoteBrand.updatedAt || 0) >= (localBrand.updatedAt || 0)
+          ? { logoUrl: remoteBrand.logoUrl || '', banners: Array.isArray(remoteBrand.banners) ? remoteBrand.banners : [], updatedAt: remoteBrand.updatedAt || 0 }
+          : { logoUrl: localBrand.logoUrl || '', banners: Array.isArray(localBrand.banners) ? localBrand.banners : [], updatedAt: localBrand.updatedAt || 0 };
+
+        const delWIds = Array.from(new Set([
+          ...(localDB.deletedWithdrawIds || []),
+          ...(remoteDB.deletedWithdrawIds || [])
+        ]));
+        merged.deletedWithdrawIds = delWIds;
+
+        const wMap = new Map();
+        [...(localDB.investorWithdrawRequests || []), ...(remoteDB.investorWithdrawRequests || [])].forEach(w => {
+          if (!w || !w.id || delWIds.includes(w.id)) return;
+          const ex = wMap.get(w.id);
+          if (!ex || (w.updatedAt || 0) >= (ex.updatedAt || 0)) {
+            wMap.set(w.id, w);
+          }
+        });
+        merged.investorWithdrawRequests = Array.from(wMap.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+        return merged;
+      };
+
+      // ========================================================================
+      // 3. CUSTOM HEADER LOGO APPLIER (RNS FINANCE HEADER ICON)
+      // ========================================================================
+      window.applySiteBrandingLogo = function() {
+        const header = document.getElementById('mainTopHeader');
+        if (!header) return;
+        let logoBox = document.getElementById('rnsHeaderBrandLogoBox');
+        if (!logoBox) {
+          logoBox = header.querySelector('div.w-11.h-11.rounded-xl');
+          if (logoBox) logoBox.id = 'rnsHeaderBrandLogoBox';
+        }
+        if (!logoBox) return;
+
+        const db = getCloudData();
+        const logoUrl = (db.siteBranding && db.siteBranding.logoUrl) ? db.siteBranding.logoUrl : '';
+        if (logoUrl) {
+          logoBox.className = 'w-11 h-11 rounded-xl bg-white border border-emerald-500 flex items-center justify-center overflow-hidden shadow shrink-0';
+          logoBox.innerHTML = `<img src="${escapeHtml(logoUrl)}" alt="RNS FINANCE Logo" class="w-full h-full object-contain p-0.5">`;
+        } else {
+          logoBox.className = 'w-11 h-11 rounded-xl bg-emerald-700 flex items-center justify-center text-white font-bold text-xl shadow shrink-0';
+          logoBox.innerHTML = `<i class="fa-solid fa-building-columns"></i>`;
+        }
+      };
+
+      // ========================================================================
+      // 4. OWNER PORTAL NEW TABS NEXT TO TICKETS (🔑 RESET PASSWORD & 🎨 LOGO/BANNERS)
+      // ========================================================================
+      window.ensureOwner6ETabsInjected = function() {
+        if (typeof ensureOwnerTicketsTabInjected === 'function') {
+          ensureOwnerTicketsTabInjected();
+        }
+
+        const tktBtn = document.getElementById('btnOwnerTabTickets');
+        if (tktBtn && !document.getElementById('btnOwnerTabResetpass')) {
+          const resetBtn = document.createElement('button');
+          resetBtn.type = 'button';
+          resetBtn.id = 'btnOwnerTabResetpass';
+          resetBtn.setAttribute('onclick', "switchOwnerTab('resetpass')");
+          resetBtn.className = 'px-3 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-extrabold shadow flex items-center gap-1.5';
+          resetBtn.innerHTML = `🔑 Reset Password <span id="ownerResetReqBadge" class="px-1.5 py-0.5 rounded-full bg-white text-amber-900 text-[10px] font-extrabold">0</span>`;
+          tktBtn.insertAdjacentElement('afterend', resetBtn);
+        }
+
+        const resetBtnRef = document.getElementById('btnOwnerTabResetpass') || tktBtn;
+        if (resetBtnRef && !document.getElementById('btnOwnerTabBranding')) {
+          const brandBtn = document.createElement('button');
+          brandBtn.type = 'button';
+          brandBtn.id = 'btnOwnerTabBranding';
+          brandBtn.setAttribute('onclick', "switchOwnerTab('branding')");
+          brandBtn.className = 'px-3 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-extrabold shadow flex items-center gap-1.5';
+          brandBtn.innerHTML = `🎨 Logo & Banners`;
+          resetBtnRef.insertAdjacentElement('afterend', brandBtn);
+        }
+
+        // Add live pending withdraw badge to Investor Details button
+        const invBtn = document.querySelector('#ownerPortalSection button[onclick*="switchOwnerTab(\'investor\')"]');
+        if (invBtn && !document.getElementById('ownerInvWithdrawBadge')) {
+          invBtn.classList.add('flex', 'items-center', 'gap-1.5');
+          const b = document.createElement('span');
+          b.id = 'ownerInvWithdrawBadge';
+          b.className = 'hidden px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold';
+          b.innerText = '0';
+          invBtn.appendChild(b);
+        }
+
+        const tktView = document.getElementById('ownerViewTickets') || document.getElementById('ownerViewInvestor');
+        if (tktView && !document.getElementById('ownerViewResetpass')) {
+          const rv = document.createElement('div');
+          rv.id = 'ownerViewResetpass';
+          rv.className = 'hidden space-y-4 text-xs';
+          tktView.insertAdjacentElement('afterend', rv);
+        }
+        const rvRef = document.getElementById('ownerViewResetpass');
+        if (rvRef && !document.getElementById('ownerViewBranding')) {
+          const bv = document.createElement('div');
+          bv.id = 'ownerViewBranding';
+          bv.className = 'hidden space-y-4 text-xs';
+          rvRef.insertAdjacentElement('afterend', bv);
+        }
+        updateOwner6EBadges();
+      };
+
+      window.updateOwner6EBadges = function() {
+        const db = getCloudData();
+        const reqCount = (db.customerAccounts || []).filter(a => a.resetRequested).length;
+        const rb = document.getElementById('ownerResetReqBadge');
+        if (rb) {
+          rb.innerText = reqCount;
+          rb.className = reqCount > 0
+            ? 'px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold animate-pulse'
+            : 'px-1.5 py-0.5 rounded-full bg-white text-amber-900 text-[10px] font-extrabold';
+        }
+        const pendWithdraw = (db.investorWithdrawRequests || []).filter(w => w.status === 'Pending').length;
+        const wb = document.getElementById('ownerInvWithdrawBadge');
+        if (wb) {
+          wb.innerText = pendWithdraw;
+          wb.classList.toggle('hidden', pendWithdraw === 0);
+        }
+      };
+
+      // ========================================================================
+      // 5. OWNER PORTAL: 🔑 RESET PASSWORD SECTION (SEARCH + POPUP SELECTOR + CODE SAVE TO SUPABASE)
+      // ========================================================================
+      window.onOwnerResetSearchInput = function(val) {
+        window.RNS6E.resetSearchText = String(val || '').trim().toLowerCase();
+        renderOwnerResetPasswordTab(true);
+      };
+
+      window.selectOwnerResetCustomer = function(accId) {
+        window.RNS6E.selectedResetAccId = accId;
+        renderOwnerResetPasswordTab(false);
+      };
+
+      window.generateAutoResetCode = function() {
+        const inp = document.getElementById('ownerResetCodeInput');
+        if (inp) {
+          inp.value = 'RNS' + Math.floor(1000 + Math.random() * 9000);
+        }
+      };
+
+      window.saveOwnerCustomerResetCode = function(accId) {
+        const inp = document.getElementById('ownerResetCodeInput');
+        const code = inp ? inp.value.trim() : '';
+        if (!code || code.length < 3) {
+          return alert('कृपया कम से कम 3 अक्षरों का Reset Code दर्ज करें (जैसे RNS4821)!');
+        }
+        const db = getCloudData();
+        const acc = (db.customerAccounts || []).find(a => a.id === accId);
+        if (!acc) return alert('Customer account not found!');
+
+        acc.resetCode = code;
+        acc.resetCodeUpdatedAt = new Date().toLocaleString('hi-IN');
+        acc.updatedAt = Date.now();
+        saveCloudData(db, `🔑 Reset Code (${code}) Saved to Supabase for ${acc.name}!`);
+        renderOwnerResetPasswordTab(false);
+      };
+
+      window.sendOwnerResetCodeNotification = function(accId, mode = 'wa') {
+        const db = getCloudData();
+        const acc = (db.customerAccounts || []).find(a => a.id === accId);
+        if (!acc) return alert('Customer account not found!');
+        const code = (acc.resetCode || '').trim();
+        if (!code) return alert('कृपया पहले Reset Code डालकर "Save Code to Supabase" दबाएँ!');
+        const siteUrl = window.location.href.split('?')[0];
+        const msg = `Dear ${acc.name},\n\nAs per your request, here is your official *RNS FINANCE* Customer Portal Password Reset Code:\n\n🔑 *Reset Code:* *${code}*\n📞 *Registered Mobile:* +91 ${acc.mobile}\n\nPlease open our portal -> Go to *Customer Login* -> Tap *Forgot / Reset Password* -> Enter this Reset Code and create your new password:\n${siteUrl}\n\n— Team RNS FINANCE`;
+        dispatchWaOrSms(acc.mobile, msg, mode);
+      };
+
+      window.renderOwnerResetPasswordTab = function(keepSearchFocus = false) {
+        ensureOwner6ETabsInjected();
+        const box = document.getElementById('ownerViewResetpass');
+        if (!box) return;
+
+        const db = getCloudData();
+        const allAccounts = [...(db.customerAccounts || [])].sort((a, b) => {
+          if (Boolean(b.resetRequested) !== Boolean(a.resetRequested)) {
+            return b.resetRequested ? 1 : -1;
+          }
+          return (b.updatedAt || 0) - (a.updatedAt || 0);
+        });
+
+        const q = window.RNS6E.resetSearchText || '';
+        const filtered = q
+          ? allAccounts.filter(a =>
+              String(a.name || '').toLowerCase().includes(q) ||
+              String(a.mobile || '').toLowerCase().includes(q) ||
+              String(a.email || '').toLowerCase().includes(q)
+            )
+          : allAccounts;
+
+        const pendingReqs = allAccounts.filter(a => a.resetRequested);
+
+        if (filtered.length > 0 && !filtered.some(a => a.id === window.RNS6E.selectedResetAccId)) {
+          window.RNS6E.selectedResetAccId = filtered[0].id;
+        }
+        const selectedAcc = filtered.find(a => a.id === window.RNS6E.selectedResetAccId) || null;
+
+        let cardHtml = '';
+        if (!selectedAcc) {
+          cardHtml = `<div class="p-6 rounded-xl bg-slate-50 dark:bg-slate-800 border text-center text-slate-500 font-bold">${allAccounts.length === 0 ? 'अभी तक कोई Customer Registration नहीं हुआ है। जैसे ही कस्टमर रजिस्टर करेंगे, वे यहाँ दिखने लगेंगे।' : 'आपकी खोज से कोई रजिस्टर्ड कस्टमर नहीं मिला।'}</div>`;
+        } else {
+          const savedCode = selectedAcc.resetCode || '';
+          const siteUrl = window.location.href.split('?')[0];
+          const previewMsg = savedCode
+            ? `Dear ${selectedAcc.name}, Please reset your RNS FINANCE Customer Portal password using your official Reset Code: ${savedCode}. Open portal -> Forgot / Reset Password -> Enter this code & create new password. (${siteUrl})`
+            : 'ऊपर कोई भी Reset Code डालकर "Save Code to Supabase" दबाएँ—मैसेज अपने आप तैयार हो जाएगा।';
+
+          cardHtml = `
+            <div class="p-4 rounded-2xl border-2 ${selectedAcc.resetRequested ? 'border-rose-500 bg-rose-50/40' : 'border-amber-400 bg-amber-50/40'} dark:bg-slate-800 space-y-3.5">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-2.5">
+                <div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2.5 py-0.5 rounded bg-slate-900 text-white font-mono font-extrabold text-[11px]">ID: ${escapeHtml(selectedAcc.id)}</span>
+                    ${selectedAcc.resetRequested ? `<span class="px-2.5 py-0.5 rounded-full bg-rose-600 text-white font-extrabold text-[10.5px] animate-pulse">🔔 Password Reset Requested (${escapeHtml(selectedAcc.resetRequestedAt || 'Live')})</span>` : `<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10.5px]">✔ Registered Customer</span>`}
+                  </div>
+                  <h4 class="text-base font-extrabold text-slate-900 dark:text-white mt-1.5">👤 ${escapeHtml(selectedAcc.name)}</h4>
+                  <div class="text-[11px] text-slate-600 dark:text-slate-300 font-semibold">
+                    📞 Mobile: <strong class="text-emerald-700">+91 ${escapeHtml(selectedAcc.mobile)}</strong> | ✉️ Email: <strong>${escapeHtml(selectedAcc.email)}</strong> | Registered: ${escapeHtml(selectedAcc.createdAt || '')}
+                  </div>
+                </div>
+                ${savedCode ? `<div class="px-3 py-1.5 rounded-xl bg-emerald-700 text-white font-mono font-extrabold text-xs shadow">Active Code: ${escapeHtml(savedCode)}</div>` : ''}
+              </div>
+
+              <div class="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-amber-300 space-y-2.5">
+                <label class="block font-extrabold text-slate-800 dark:text-slate-200">1. Set / Enter Custom Password Reset Code (Saves directly to Supabase):</label>
+                <div class="flex flex-col sm:flex-row gap-2">
+                  <input type="text" id="ownerResetCodeInput" value="${escapeHtml(savedCode)}" placeholder="Enter any Reset Code (e.g. RNS4821)" class="flex-grow rounded-lg border-2 border-amber-400 px-3 py-2 font-mono font-extrabold text-sm">
+                  <button type="button" onclick="generateAutoResetCode()" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-extrabold shrink-0">🎲 Auto Code</button>
+                  <button type="button" onclick="saveOwnerCustomerResetCode('${escapeHtml(selectedAcc.id)}')" class="px-5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold shadow shrink-0">💾 Save Code to Supabase</button>
+                </div>
+              </div>
+
+              <div class="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-emerald-300 space-y-2">
+                <div class="text-[11px] font-extrabold text-emerald-800 dark:text-emerald-400">2. Auto-Generated Professional Reset Message (Ready to Send):</div>
+                <div class="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 border text-[11px] font-semibold text-slate-700 dark:text-slate-200 leading-relaxed">${escapeHtml(previewMsg)}</div>
+                <div class="flex flex-wrap gap-2 pt-1">
+                  <button type="button" onclick="sendOwnerResetCodeNotification('${escapeHtml(selectedAcc.id)}', 'wa')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold shadow flex items-center gap-1.5"><i class="fa-brands fa-whatsapp text-sm"></i> Send Code via WhatsApp</button>
+                  <button type="button" onclick="sendOwnerResetCodeNotification('${escapeHtml(selectedAcc.id)}', 'sms')" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold shadow flex items-center gap-1.5"><i class="fa-solid fa-comment-sms text-sm"></i> Send Code via SMS</button>
+                </div>
+              </div>
+            </div>`;
+        }
+
+        const prevSelStart = keepSearchFocus && document.getElementById('ownerResetSearchInput')
+          ? document.getElementById('ownerResetSearchInput').selectionStart
+          : null;
+
+        box.innerHTML = `
+          <div class="bg-white card-bg rounded-2xl p-5 border-2 border-amber-500 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-3">
+              <div>
+                <h3 class="text-base font-extrabold text-slate-900 dark:text-white">🔑 Customer Password Reset Manager (Supabase Synced)</h3>
+                <p class="text-[11px] text-slate-500">All registered customers appear here. Select a customer, set a Reset Code, save to Supabase & send via WhatsApp/SMS.</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="px-3 py-1 rounded-full bg-rose-100 text-rose-800 font-extrabold text-[11px] border border-rose-300">🔔 Reset Requests: ${pendingReqs.length}</span>
+                <span class="px-3 py-1 rounded-full bg-slate-900 text-white font-extrabold text-[11px]">Registered: ${allAccounts.length}</span>
+              </div>
+            </div>
+
+            ${pendingReqs.length > 0 ? `
+              <div class="p-3 rounded-xl bg-rose-50 dark:bg-slate-800 border border-rose-300 space-y-1.5">
+                <div class="font-extrabold text-rose-800 dark:text-rose-300 text-[11px]">🔔 Pending Password Reset Requests (Tap to Open):</div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${pendingReqs.map(a => `
+                    <button type="button" onclick="selectOwnerResetCustomer('${escapeHtml(a.id)}')" class="px-3 py-1 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-[11px] shadow">
+                      🔔 ${escapeHtml(a.name)} (${escapeHtml(a.mobile)})
+                    </button>`).join('')}
+                </div>
+              </div>` : ''}
+
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 bg-slate-50 dark:bg-slate-800 p-3 rounded-xl border">
+              <div class="md:col-span-5">
+                <label class="block font-bold mb-1 text-[11px]">🔍 Search Customer (Name / Mobile / Email):</label>
+                <input type="text" id="ownerResetSearchInput" value="${escapeHtml(window.RNS6E.resetSearchText || '')}" oninput="onOwnerResetSearchInput(this.value)" placeholder="Type Name, Mobile or Email..." class="w-full rounded-xl border-2 border-slate-300 px-3 py-2 font-bold bg-white">
+              </div>
+              <div class="md:col-span-7">
+                <label class="block font-bold mb-1 text-[11px]">👤 Select Registered Customer Popup (${filtered.length} Found):</label>
+                <select id="ownerResetCustomerSelect" onchange="selectOwnerResetCustomer(this.value)" class="w-full rounded-xl border-2 border-amber-400 px-3 py-2 font-extrabold bg-white cursor-pointer">
+                  ${filtered.length === 0 ? `<option value="">-- No Registered Customer --</option>` : filtered.map((a, idx) => `
+                    <option value="${escapeHtml(a.id)}" ${selectedAcc && a.id === selectedAcc.id ? 'selected' : ''}>
+                      #${idx + 1}: ${a.resetRequested ? '🔔 [RESET REQ] ' : ''}${escapeHtml(a.name)} — +91 ${escapeHtml(a.mobile)} (${escapeHtml(a.email)})${a.resetCode ? ` [Code: ${escapeHtml(a.resetCode)}]` : ''}
+                    </option>`).join('')}
+                </select>
+              </div>
+            </div>
+
+            ${cardHtml}
+          </div>`;
+
+        if (keepSearchFocus) {
+          const inp = document.getElementById('ownerResetSearchInput');
+          if (inp) {
+            inp.focus();
+            if (prevSelStart !== null) inp.setSelectionRange(prevSelStart, prevSelStart);
+          }
+        }
+      };
+
+      // ========================================================================
+      // 6. OWNER PORTAL: 🎨 LOGO & 10-SECOND AUTO-SCROLL BANNERS TAB
+      // ========================================================================
+      window.handleOwnerLogoUpload = async function(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        showCloudNotification('☁️ Optimizing & Uploading Logo to Supabase Storage...');
+        try {
+          const compressed = await compressImageToBlob(file, 260, 260, 0.85, file.type === 'image/png' ? 'image/png' : 'image/jpeg');
+          const pubUrl = await uploadFileToSupabaseStorage(compressed, 'branding', 'rns_logo_' + file.name);
+          if (!pubUrl) return alert('❌ Logo upload failed! Please check Supabase Storage "photos" bucket.');
+          const db = getCloudData();
+          db.siteBranding.logoUrl = pubUrl;
+          db.siteBranding.updatedAt = Date.now();
+          saveCloudData(db, '✅ Website Logo Updated & Synced to Cloud!');
+          applySiteBrandingLogo();
+          renderOwnerBrandingTab();
+        } catch (err) {
+          alert('❌ Error uploading logo: ' + (err.message || err));
+        }
+      };
+
+      window.resetOwnerLogoToDefault = function() {
+        if (!confirm('Reset RNS FINANCE header logo back to default icon?')) return;
+        const db = getCloudData();
+        db.siteBranding.logoUrl = '';
+        db.siteBranding.updatedAt = Date.now();
+        saveCloudData(db, '🔄 Default Header Logo Restored!');
+        applySiteBrandingLogo();
+        renderOwnerBrandingTab();
+      };
+
+      window.handleOwnerBannerUpload = async function() {
+        const fileEl = document.getElementById('ownerBannerFileInput');
+        const titleEl = document.getElementById('ownerBannerTitleInput');
+        const btn = document.getElementById('btnUploadOwnerBanner');
+        const file = fileEl && fileEl.files[0];
+        if (!file) return alert('कृपया पहले कोई Banner Image चुनें!');
+
+        if (btn) { btn.disabled = true; btn.innerText = '⏳ Compressing & Uploading...'; }
+        try {
+          const compressed = await compressImageToBlob(file, 1280, 540, 0.78, 'image/jpeg');
+          const pubUrl = await uploadFileToSupabaseStorage(compressed, 'banners', 'banner_' + file.name);
+          if (!pubUrl) throw new Error('Storage upload returned empty URL');
+
+          const db = getCloudData();
+          db.siteBranding.banners.push({
+            id: 'BNR_' + Date.now(),
+            url: pubUrl,
+            title: titleEl ? titleEl.value.trim() : '',
+            uploadedAt: new Date().toLocaleDateString('hi-IN')
+          });
+          db.siteBranding.updatedAt = Date.now();
+          saveCloudData(db, '✅ Promotional Banner Uploaded & Synced to 10s Auto-Slider!');
+          if (fileEl) fileEl.value = '';
+          if (titleEl) titleEl.value = '';
+          renderOwnerBrandingTab();
+          if (typeof window.renderHomeBannerSliders === 'function') window.renderHomeBannerSliders();
+        } catch (err) {
+          alert('❌ Banner upload failed: ' + (err.message || err));
+        } finally {
+          if (btn) { btn.disabled = false; btn.innerText = '☁️ Upload Banner to Slider'; }
+        }
+      };
+
+      window.moveOwnerBannerOrder = function(idx, dir) {
+        const db = getCloudData();
+        const arr = db.siteBranding.banners || [];
+        const target = idx + dir;
+        if (target < 0 || target >= arr.length) return;
+        const tmp = arr[idx];
+        arr[idx] = arr[target];
+        arr[target] = tmp;
+        db.siteBranding.updatedAt = Date.now();
+        saveCloudData(db, '🔄 Banner Order Updated!');
+        renderOwnerBrandingTab();
+        if (typeof window.renderHomeBannerSliders === 'function') window.renderHomeBannerSliders();
+      };
+
+      window.deleteOwnerBanner = function(idx) {
+        if (!confirm('Remove this banner from the 10-second slider?')) return;
+        const db = getCloudData();
+        db.siteBranding.banners.splice(idx, 1);
+        db.siteBranding.updatedAt = Date.now();
+        saveCloudData(db, '🗑️ Banner Removed from Slider!');
+        renderOwnerBrandingTab();
+        if (typeof window.renderHomeBannerSliders === 'function') window.renderHomeBannerSliders();
+      };
+
+      window.renderOwnerBrandingTab = function() {
+        ensureOwner6ETabsInjected();
+        const box = document.getElementById('ownerViewBranding');
+        if (!box) return;
+        const db = getCloudData();
+        const logoUrl = (db.siteBranding && db.siteBranding.logoUrl) ? db.siteBranding.logoUrl : '';
+        const banners = (db.siteBranding && db.siteBranding.banners) ? db.siteBranding.banners : [];
+
+        box.innerHTML = `
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <!-- LOGO UPLOAD CARD -->
+            <div class="lg:col-span-4 bg-white card-bg rounded-2xl p-5 border-2 border-teal-500 space-y-3.5">
+              <div class="border-b pb-2">
+                <h3 class="text-sm font-extrabold text-teal-900 dark:text-teal-300">🏛️ 1. Website Header Logo (RNS FINANCE)</h3>
+                <p class="text-[11px] text-slate-500">Auto-compressed (~50 KB) & saved in Supabase 'photos' bucket (24h cached).</p>
+              </div>
+              <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800 border flex flex-col items-center gap-3">
+                <div class="w-20 h-20 rounded-2xl border-2 border-emerald-500 bg-white flex items-center justify-center overflow-hidden shadow">
+                  ${logoUrl ? `<img src="${escapeHtml(logoUrl)}" class="w-full h-full object-contain p-1">` : `<i class="fa-solid fa-building-columns text-3xl text-emerald-700"></i>`}
+                </div>
+                <span class="text-[11px] font-bold text-slate-600 dark:text-slate-300">${logoUrl ? '✔ Custom Logo Active' : 'Default Icon Active'}</span>
+              </div>
+              <div class="space-y-2">
+                <label class="block font-bold">Upload / Change Logo Image:</label>
+                <input type="file" accept="image/*" onchange="handleOwnerLogoUpload(event)" class="w-full text-xs border rounded-lg p-1.5 bg-slate-50">
+                ${logoUrl ? `<button type="button" onclick="resetOwnerLogoToDefault()" class="w-full py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold shadow">🔄 Reset to Default Icon</button>` : ''}
+              </div>
+            </div>
+
+            <!-- PROMOTIONAL BANNERS 10s AUTO-SLIDER MANAGER -->
+            <div class="lg:col-span-8 bg-white card-bg rounded-2xl p-5 border-2 border-emerald-500 space-y-4">
+              <div class="border-b pb-2 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-sm font-extrabold text-emerald-900 dark:text-emerald-300">🖼️ 2. Home Screen Promotional Banners (10-Second Auto-Slider)</h3>
+                  <p class="text-[11px] text-slate-500">Upload 1 or more posters — they slide automatically every 10 seconds on Customer Home Screen.</p>
+                </div>
+                <span class="px-3 py-1 rounded-full bg-emerald-700 text-white font-extrabold text-[11px]">${banners.length} Active Banner(s)</span>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 bg-emerald-50/70 dark:bg-slate-800 p-3.5 rounded-xl border border-emerald-300 items-end">
+                <div class="sm:col-span-5">
+                  <label class="block font-bold mb-1">Select Poster / Banner Image *</label>
+                  <input type="file" id="ownerBannerFileInput" accept="image/*" class="w-full text-xs bg-white rounded-lg border p-1.5">
+                </div>
+                <div class="sm:col-span-4">
+                  <label class="block font-bold mb-1">Optional Caption / Offer Title</label>
+                  <input type="text" id="ownerBannerTitleInput" placeholder="e.g. Zero Processing Fee Offer!" class="w-full rounded-lg border px-3 py-1.5 font-semibold bg-white">
+                </div>
+                <div class="sm:col-span-3">
+                  <button type="button" id="btnUploadOwnerBanner" onclick="handleOwnerBannerUpload()" class="w-full py-2 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold shadow">
+                    ☁️ Upload Banner
+                  </button>
+                </div>
+              </div>
+
+              ${banners.length === 0 ? `
+                <div class="p-6 rounded-xl bg-slate-50 dark:bg-slate-800 border text-center text-slate-500 font-bold">
+                  No promotional banners uploaded yet. Upload your first poster above to start the 10-second auto-slider!
+                </div>
+              ` : `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  ${banners.map((b, idx) => `
+                    <div class="p-2.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 space-y-2">
+                      <div class="relative rounded-lg overflow-hidden border bg-white aspect-[16/7]">
+                        <img src="${escapeHtml(b.url)}" class="w-full h-full object-cover">
+                        <span class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded bg-slate-900/80 text-white text-[10px] font-extrabold">Slide #${idx + 1}</span>
+                      </div>
+                      <div class="flex items-center justify-between gap-2">
+                        <div class="truncate font-bold text-[11px]">${escapeHtml(b.title || 'Promotional Banner')} <span class="text-slate-400 font-normal">(${escapeHtml(b.uploadedAt || '')})</span></div>
+                        <div class="flex gap-1 shrink-0">
+                          ${idx > 0 ? `<button type="button" onclick="moveOwnerBannerOrder(${idx}, -1)" title="Move Left" class="px-2 py-1 rounded bg-slate-700 text-white font-bold text-[10px]">◀</button>` : ''}
+                          ${idx < banners.length - 1 ? `<button type="button" onclick="moveOwnerBannerOrder(${idx}, 1)" title="Move Right" class="px-2 py-1 rounded bg-slate-700 text-white font-bold text-[10px]">▶</button>` : ''}
+                          <button type="button" onclick="deleteOwnerBanner(${idx})" class="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white font-bold text-[10px]">🗑️ Delete</button>
+                        </div>
+                      </div>
+                    </div>`).join('')}
+                </div>`}
+            </div>
+          </div>`;
+      };
+
+      // ========================================================================
+      // 7. HOOK switchOwnerTab & refreshAllActivePortalViews FOR NEW OWNER TABS
+      // ========================================================================
+      const origSwitchOwnerTab = window.switchOwnerTab;
+      window.switchOwnerTab = function(tab) {
+        ensureOwner6ETabsInjected();
+        origSwitchOwnerTab(tab);
+        ['resetpass', 'branding'].forEach(t => {
+          const el = document.getElementById('ownerView' + t.charAt(0).toUpperCase() + t.slice(1));
+          if (el) el.classList.toggle('hidden', tab !== t);
+        });
+        if (tab === 'resetpass') renderOwnerResetPasswordTab(false);
+        if (tab === 'branding') renderOwnerBrandingTab();
+      };
+
+      const origRefreshAll = window.refreshAllActivePortalViews;
+      window.refreshAllActivePortalViews = function() {
+        applySiteBrandingLogo();
+        updateOwner6EBadges();
+        origRefreshAll();
+        if (!document.getElementById('ownerPortalSection').classList.contains('hidden')) {
+          const rv = document.getElementById('ownerViewResetpass');
+          if (rv && !rv.classList.contains('hidden')) renderOwnerResetPasswordTab(false);
+          const bv = document.getElementById('ownerViewBranding');
+          if (bv && !bv.classList.contains('hidden')) renderOwnerBrandingTab();
+        }
+        if (typeof window.renderHomeBannerSliders === 'function') window.renderHomeBannerSliders();
+        if (typeof window.refreshLoggedInCustomerDashboard === 'function') window.refreshLoggedInCustomerDashboard();
+      };
+
+      // ========================================================================
+      // 8. BANK STATEMENT REPLACEMENT + 'LOAN RUNNING' COMPLETE LOCK
+      // ========================================================================
+      window.requestOwnerStatementReplace = function(orderId) {
+        const db = getCloudData();
+        const app = (db.applications || []).find(a => a.orderId === orderId);
+        if (!app) return;
+        if (isLoanLocked(app)) {
+          return alert(`🔒 Locked! Loan is in "${app.status}" status — Bank Statement replacement is permanently locked.`);
+        }
+        const customReason = prompt('Enter Bank Statement Replacement Remark for Customer:', 'Uploaded 3-Month Bank Statement is unclear or incomplete. Please upload a fresh clear Bank Statement.');
+        if (customReason === null) return;
+        app.remarkDocType = 'statement';
+        app.remarkText = customReason.trim() || 'Please upload a fresh clear 3-Month Bank Statement.';
+        if (app.status === 'Rejected') {
+          updateCustomerStatus(orderId, 'Verification');
+          return;
+        }
+        app.status = 'Verification';
+        currentOwnerStatusFilter = 'Verification';
+        app.updatedAt = Date.now();
+        saveCloudData(db, '🔄 Bank Statement Replacement Requested from Customer!');
+        renderOwnerApplications();
+      };
+
+      const origRenderSingleOwnerApp = window.renderSingleOwnerApplication;
+      window.renderSingleOwnerApplication = async function(orderId) {
+        await origRenderSingleOwnerApp(orderId);
+        const db = getCloudData();
+        const app = (db.applications || []).find(a => a.orderId === orderId);
+        const container = document.getElementById('ownerSingleApplicationContainer');
+        if (!app || !container) return;
+
+        // A. Add '5. Bank Statement (Replace)' to Remark dropdown
+        const remSel = document.getElementById('remarkDoc_' + orderId);
+        if (remSel && !remSel.querySelector('option[value="statement"]')) {
+          const opt = document.createElement('option');
+          opt.value = 'statement';
+          opt.textContent = '5. Bank Statement (Replace)';
+          remSel.appendChild(opt);
+        }
+
+        // B. Add Direct '🔄 Replace Statement' button next to Download Bank Statement
+        const stmtBtn = container.querySelector(`button[onclick*="downloadOwnerBankStatement('${orderId}')"]`);
+        if (stmtBtn && !document.getElementById('btnReqStmtReplace_' + orderId)) {
+          const repBtn = document.createElement('button');
+          repBtn.type = 'button';
+          repBtn.id = 'btnReqStmtReplace_' + orderId;
+          if (isLoanLocked(app)) {
+            repBtn.disabled = true;
+            repBtn.className = 'px-3.5 py-2 rounded-xl bg-slate-400 text-white font-extrabold cursor-not-allowed flex items-center gap-1';
+            repBtn.innerHTML = '🔒 Statement Locked';
+          } else {
+            repBtn.setAttribute('onclick', `requestOwnerStatementReplace('${escapeHtml(orderId)}')`);
+            repBtn.className = 'px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold shadow flex items-center gap-1';
+            repBtn.innerHTML = '🔄 Replace Statement';
+          }
+          stmtBtn.insertAdjacentElement('afterend', repBtn);
+        }
+
+        // C. Lock Re-Update & Re-Upload Remark controls strictly when status is 'Loan Running' or 'Loan Closed'
+        if (isLoanLocked(app)) {
+          const reupBtn = container.querySelector(`button[onclick*="toggleAllowCustomerReupdate('${orderId}')"]`);
+          if (reupBtn) {
+            reupBtn.disabled = true;
+            reupBtn.className = 'px-3 py-1 rounded-lg font-extrabold border bg-slate-200 text-slate-500 border-slate-300 cursor-not-allowed';
+            reupBtn.innerText = `🔒 Re-Update Locked (${app.status})`;
+          }
+          const remIn = document.getElementById('remarkInput_' + orderId);
+          const remSendBtn = container.querySelector(`button[onclick*="sendRemarkToCustomer('${orderId}')"]`);
+          if (remSel) remSel.disabled = true;
+          if (remIn) { remIn.disabled = true; remIn.placeholder = `🔒 Locked in ${app.status}`; }
+          if (remSendBtn) {
+            remSendBtn.disabled = true;
+            remSendBtn.className = 'w-full py-1 rounded bg-slate-400 text-white font-bold cursor-not-allowed';
+            remSendBtn.innerText = `🔒 Re-upload Locked (${app.status})`;
+          }
+        }
+      };
+
+      const origSendRemark = window.sendRemarkToCustomer;
+      window.sendRemarkToCustomer = function(orderId) {
+        const app = (getCloudData().applications || []).find(a => a.orderId === orderId);
+        if (app && isLoanLocked(app)) {
+          return alert(`🔒 Locked! Loan is in "${app.status}" status — Document Re-upload is permanently locked.`);
+        }
+        return origSendRemark(orderId);
+      };
+
+      const origToggleReupdate = window.toggleAllowCustomerReupdate;
+      window.toggleAllowCustomerReupdate = function(orderId) {
+        const app = (getCloudData().applications || []).find(a => a.orderId === orderId);
+        if (app && isLoanLocked(app)) {
+          return alert(`🔒 Locked! Loan is in "${app.status}" status — Application Re-Update cannot be unlocked.`);
+        }
+        return origToggleReupdate(orderId);
+      };
+
+      const origReuploadDoc = window.customerReuploadDocument;
+      window.customerReuploadDocument = function(event, orderId, docKey) {
+        const db = getCloudData();
+        const app = (db.applications || []).find(a => a.orderId === orderId);
+        if (!app) return;
+        if (isLoanLocked(app)) {
+          alert(`🔒 Document Re-upload is locked once the loan is "${app.status}".`);
+          event.target.value = '';
+          return;
+        }
+        const cleanDocKey = (docKey || 'other').toLowerCase().trim();
+        if (cleanDocKey === 'statement') {
+          const file = event.target.files[0];
+          if (!file) return;
+          const sizeBytes = file.size;
+
+          const finalizeStatementReplace = async (blobOrData) => {
+            showCloudNotification('☁️ Replacing Bank Statement in Supabase Storage...');
+            let finalVal = await uploadFileToSupabaseStorage(blobOrData, `statements/${orderId}`, file.name || 'statement.pdf');
+            if (!finalVal) {
+              finalVal = typeof blobOrData === 'string' ? blobOrData : await new Promise(res => {
+                const r = new FileReader();
+                r.onload = ev => res(ev.target.result || '');
+                r.readAsDataURL(blobOrData);
+              });
+            }
+            const curDb = getCloudData();
+            const targetApp = (curDb.applications || []).find(a => a.orderId === orderId);
+            if (!targetApp) return;
+            if (!targetApp.docs) targetApp.docs = { pan: '', photo: '', sign: '', statement: '', statementName: '' };
+            targetApp.docs.statement = finalVal;
+            targetApp.docs.statementName = file.name;
+            targetApp.remarkText = '';
+            targetApp.remarkDocType = '';
+            targetApp.status = 'Verification';
+            targetApp.updatedAt = Date.now();
+            if (isMediaDataUrl(finalVal)) await uploadHeavyPdfVaultForApp(targetApp);
+            saveCloudData(curDb, '✅ 3-Month Bank Statement Replaced & Synced!');
+            alert('✅ आपका नया 3-Month Bank Statement सफलतापूर्वक रिप्लेस होकर Owner Portal पर सेव हो गया है!');
+            if (typeof window.refreshLoggedInCustomerDashboard === 'function') window.refreshLoggedInCustomerDashboard();
+            renderCustomerTrackingCard(targetApp);
+          };
+
+          if (file.type === 'application/pdf') {
+            if (sizeBytes <= 2 * 1024 * 1024) {
+              finalizeStatementReplace(file);
+            } else {
+              const br = new FileReader();
+              br.onload = async e => {
+                const compressed = await compressPdfViaCanvas(e.target.result);
+                await finalizeStatementReplace(compressed || file);
+              };
+              br.readAsArrayBuffer(file);
+            }
+          } else if (sizeBytes <= 500 * 1024) {
+            finalizeStatementReplace(file);
+          } else {
+            compressImageToBlob(file, 950, 950, 0.72, 'image/jpeg').then(b => finalizeStatementReplace(b));
+          }
+          return;
+        }
+        return origReuploadDoc(event, orderId, docKey);
+      };
+
+      const origFullReupdate = window.submitCustomerFullApplicationReupdate;
+      window.submitCustomerFullApplicationReupdate = function(orderId) {
+        const app = (getCloudData().applications || []).find(a => a.orderId === orderId);
+        if (app && isLoanLocked(app)) {
+          return alert(`🔒 Application edits are locked because your loan is "${app.status}".`);
+        }
+        return origFullReupdate(orderId);
+      };
+
+      // ========================================================================
+      // 9. COLLECT AMOUNT DATE FIX (AUTO-FILL TODAY + EDIT FORMAT FIX + LAST/NEXT DUE DATE)
+      // ========================================================================
+      const origLoadCollect = window.loadCustomerForCollectApp;
+      window.loadCustomerForCollectApp = function() {
+        origLoadCollect();
+        const dateEl = document.getElementById('collectTxnDate');
+        if (dateEl && !dateEl.value) {
+          dateEl.value = new Date().toISOString().split('T')[0];
+        }
+        const orderId = document.getElementById('collectAppCustomerSelect') ? document.getElementById('collectAppCustomerSelect').value : '';
+        const app = (getCloudData().applications || []).find(a => a.orderId === orderId);
+        const sumEl = document.getElementById('collectCustomerSummary');
+        if (app && sumEl) {
+          const lastPay = getLastPaymentDate(app);
+          const nextDue = getNextEmiDueDate(app);
+          sumEl.innerHTML += `<div class="mt-1 pt-1 border-t border-slate-200 dark:border-slate-700 text-[11px] flex flex-wrap gap-3"><span>📅 <strong>Last Payment Date:</strong> <strong class="text-emerald-700">${escapeHtml(lastPay)}</strong></span><span>⏰ <strong>Next EMI Due Date:</strong> <strong class="text-indigo-700">${escapeHtml(nextDue)}</strong></span></div>`;
+        }
+      };
+
+      const origEditEmi = window.editSubmittedEmi;
+      window.editSubmittedEmi = function(orderId, idx) {
+        origEditEmi(orderId, idx);
+        const app = (getCloudData().applications || []).find(a => a.orderId === orderId);
+        const dateEl = document.getElementById('collectTxnDate');
+        if (app && app.emis && app.emis[idx] && dateEl) {
+          dateEl.value = toHtmlDateValue(app.emis[idx].date);
+        }
+      };
+
+      const origRecordEmi = window.recordMonthlyEmi;
+      window.recordMonthlyEmi = function() {
+        const dateEl = document.getElementById('collectTxnDate');
+        const chosenIso = (dateEl && dateEl.value) ? dateEl.value : new Date().toISOString().split('T')[0];
+        if (dateEl && !dateEl.value) dateEl.value = chosenIso;
+        const orderId = document.getElementById('collectAppCustomerSelect') ? document.getElementById('collectAppCustomerSelect').value : '';
+        origRecordEmi();
+
+        if (orderId) {
+          const db = getCloudData();
+          const app = (db.applications || []).find(a => a.orderId === orderId);
+          if (app && app.emis && app.emis.length > 0) {
+            const lastE = app.emis[app.emis.length - 1];
+            if (lastE) {
+              lastE.date = formatDisplayDate(lastE.date || chosenIso);
+              app.lastPaymentDate = lastE.date;
+              app.nextEmiDueDate = getNextEmiDueDate(app);
+              app.updatedAt = Date.now();
+              saveCloudData(db, `✅ EMI & Payment Date (${app.lastPaymentDate}) Synced!`);
+            }
+          }
+        }
+      };
+
+      const origApproveUtr = window.approveCustomerUtrSubmission;
+      window.approveCustomerUtrSubmission = function(orderId, uIdx) {
+        origApproveUtr(orderId, uIdx);
+        const db = getCloudData();
+        const app = (db.applications || []).find(a => a.orderId === orderId);
+        if (app && app.emis && app.emis.length > 0) {
+          const lastE = app.emis[app.emis.length - 1];
+          app.lastPaymentDate = formatDisplayDate(lastE.date || new Date().toISOString().split('T')[0]);
+          app.nextEmiDueDate = getNextEmiDueDate(app);
+          app.updatedAt = Date.now();
+          saveCloudData(db, `✅ UTR Approved & Payment Date (${app.lastPaymentDate}) Synced!`);
+        }
+      };
+
+      // Update Approved Notification Transfer Time cleanly to 24 Hours
+      const origStageNotify = window.sendStageNotificationToCustomer;
+      window.sendStageNotificationToCustomer = function(orderId, mode = 'wa') {
+        const db = getCloudData();
+        const app = (db.applications || []).find(a => a.orderId === orderId);
+        if (app && app.status === 'Approved') {
+          const siteUrl = window.location.href.split('?')[0];
+          const isShoppingLoan = app.loanType && app.loanType.toLowerCase().includes('shopping');
+          const dispatchLine = isShoppingLoan
+            ? `🚚 *Dispatch Update:* Your online shopping product order will be placed and dispatched within *24 hours*.`
+            : `🏦 *Loan Transfer Update:* Your sanctioned loan amount will be transferred directly to your verified bank account within *24 hours*.`;
+          const msg = `Congratulations ${app.name}! 🎉\n\nYour loan application (Registration No.: *${app.orderId}*) of *Rs. ${app.amount}* has been *FULLY APPROVED* by RNS FINANCE.\nMonthly EMI: Rs. ${app.monthlyEmi} for ${app.tenure} Months.\n\n${dispatchLine}\n\nLogin to your Customer Portal to check live status & Agreement letter:\n${siteUrl}\n\n— Team RNS FINANCE`;
+          dispatchWaOrSms(app.mobile, msg, mode);
+          return;
+        }
+        return origStageNotify(orderId, mode);
+      };
+
+      // Boot branding logo & Owner 6E tabs safely
+      window.addEventListener('DOMContentLoaded', () => {
+        setTimeout(() => {
+          applySiteBrandingLogo();
+          ensureOwner6ETabsInjected();
+        }, 120);
+      });
+    })();
+  </script>
+<!-- END OF PART 6E-1 -->
+<!-- START OF PART 6E-2 (HOME 10s SLIDER + CUSTOMER LOGIN/REG/RESET + DASHBOARD + 1-TAP RE-APPLY + PUBLIC PAYMENT TRACKING + PROMO LEADS + INVESTOR WITHDRAW) -->
+  <script>
+    (function installRnsPart6E2() {
+      if (window._RNS_PART6E2_INSTALLED) return;
+      window._RNS_PART6E2_INSTALLED = true;
+
+      const CUST_SESSION_KEY = 'RNS_CUST_SESSION_V1';
+      let rnsCurrentSlideIdx = 0;
+      let rnsSliderTimer = null;
+      let rnsAuthSubTab = 'login'; // 'login' | 'register' | 'forgot'
+      let rnsDashSelectedOrderId = '';
+      let rnsDashMode = 'hub'; // 'hub' | 'apply' | 'reapply'
+      let rnsCurrentCustomerTab = 'home'; // 'home' | 'new' | 'track' | 'cibil'
+      let rnsActiveInvestorTrack = { reg: '', letter: '' };
+
+      // ========================================================================
+      // 1. CUSTOMER SESSION HELPERS
+      // ========================================================================
+      function getLoggedInCustomerAccount() {
+        try {
+          const accId = localStorage.getItem(CUST_SESSION_KEY);
+          if (!accId) return null;
+          const db = getCloudData();
+          return (db.customerAccounts || []).find(a => a.id === accId) || null;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function setLoggedInCustomerSession(accId) {
+        try {
+          if (accId) localStorage.setItem(CUST_SESSION_KEY, accId);
+          else localStorage.removeItem(CUST_SESSION_KEY);
+        } catch (e) {}
+      }
+
+      function getLoansForCustomerAccount(acc) {
+        if (!acc) return [];
+        const db = getCloudData();
+        const mob = String(acc.mobile || '').replace(/\D/g, '').slice(-10);
+        return (db.applications || []).filter(a =>
+          (a.accountId && a.accountId === acc.id) ||
+          (mob && String(a.mobile || '').replace(/\D/g, '').slice(-10) === mob)
+        );
+      }
+
+      function updateTab1ButtonLabels() {
+        const acc = getLoggedInCustomerAccount();
+        const titleEl = document.getElementById('txtTabNew');
+        const subEl = document.getElementById('txtTabNewSub');
+        if (!titleEl || !subEl) return;
+        if (acc) {
+          titleEl.innerText = currentLang === 'hi' ? `मेरा डैशबोर्ड (${acc.name.split(' ')[0]})` : `My Dashboard (${acc.name.split(' ')[0]})`;
+          subEl.innerText = currentLang === 'hi' ? 'लोन अप्लाई, री-अप्लाई, सभी रसीदें व पूरा विवरण' : 'Apply, 1-Tap Re-Apply, All Receipts & Full Access';
+        } else {
+          titleEl.innerText = currentLang === 'hi' ? 'Customer Login / Registration' : 'Customer Login / Registration';
+          subEl.innerText = currentLang === 'hi' ? 'नया अकाउंट बनाएँ या लॉगिन करके लोन अप्लाई करें' : 'Login or Register to Apply & Manage Loans';
+        }
+      }
+
+      function syncFooterAndFeedbackVisibility() {
+        const ownerVisible = !document.getElementById('ownerPortalSection').classList.contains('hidden');
+        const acc = getLoggedInCustomerAccount();
+        const footerEl = document.getElementById('mainBottomFooter');
+        const fbCard = document.getElementById('rnsFeedbackCardWrapper');
+
+        if (ownerVisible || acc) {
+          if (footerEl) footerEl.classList.add('hidden');
+          if (fbCard) fbCard.classList.add('hidden');
+        } else {
+          if (footerEl) footerEl.classList.remove('hidden');
+          if (fbCard) fbCard.classList.toggle('hidden', rnsCurrentCustomerTab !== 'home');
+        }
+      }
+
+      // ========================================================================
+      // 2. PREPARE DOM CONTAINERS CLEANLY (WITHOUT ALTERING PART 1 HTML)
+      // ========================================================================
+      function ensureCustomer6EDomReady() {
+        const viewNew = document.getElementById('viewNewCustomer');
+        const custPortal = document.getElementById('customerPortalSection');
+        if (!viewNew || !custPortal) return;
+
+        // Tag the existing 2 cards inside #viewNewCustomer (Form Card + Feedback Card)
+        const formEl = document.getElementById('loanApplicationForm');
+        if (formEl && formEl.parentElement && !formEl.parentElement.id) {
+          formEl.parentElement.id = 'rnsLoanFormCardWrapper';
+        }
+        const fbFormEl = document.getElementById('feedbackForm');
+        if (fbFormEl && fbFormEl.parentElement && !fbFormEl.parentElement.id) {
+          fbFormEl.parentElement.id = 'rnsFeedbackCardWrapper';
+        }
+
+        // Create Home Screen 10-Second Banner Slider Wrapper right above #viewNewCustomer
+        if (!document.getElementById('rnsHomeScreenSection')) {
+          const homeDiv = document.createElement('div');
+          homeDiv.id = 'rnsHomeScreenSection';
+          homeDiv.className = 'space-y-6 mb-6';
+          homeDiv.innerHTML = `<div id="rnsHomeBannerSliderBox"></div>`;
+          viewNew.parentNode.insertBefore(homeDiv, viewNew);
+        }
+
+        // Move Feedback Card cleanly inside #rnsHomeScreenSection (below 10s slider)
+        const fbCard = document.getElementById('rnsFeedbackCardWrapper');
+        const homeSec = document.getElementById('rnsHomeScreenSection');
+        if (fbCard && homeSec && fbCard.parentElement !== homeSec) {
+          homeSec.appendChild(fbCard);
+        }
+
+        // Create Customer Auth / Logged-In Dashboard Container inside #viewNewCustomer (above Loan Form)
+        if (!document.getElementById('rnsCustomerAuthDashContainer')) {
+          const authDash = document.createElement('div');
+          authDash.id = 'rnsCustomerAuthDashContainer';
+          authDash.className = 'space-y-5';
+          viewNew.insertBefore(authDash, viewNew.firstChild);
+        }
+
+        // Add Back-to-Dashboard bar inside Loan Form wrapper (visible when applying from Dashboard)
+        const loanCard = document.getElementById('rnsLoanFormCardWrapper');
+        if (loanCard && !document.getElementById('rnsFormTopBackBar')) {
+          const bar = document.createElement('div');
+          bar.id = 'rnsFormTopBackBar';
+          bar.className = 'hidden mb-4 p-3 rounded-xl bg-emerald-50 dark:bg-slate-800 border-2 border-emerald-400 flex flex-wrap items-center justify-between gap-2 text-xs';
+          bar.innerHTML = `
+            <div id="rnsFormModeBannerText" class="font-extrabold text-emerald-900 dark:text-emerald-300">📝 New Loan Application</div>
+            <button type="button" onclick="returnToCustomerDashboardHub()" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-extrabold shadow">← Back to My Dashboard</button>
+          `;
+          loanCard.insertBefore(bar, loanCard.firstChild);
+        }
+
+        // Make header brand clickable to return to Home Screen cleanly
+        const headerBrand = document.querySelector('#mainTopHeader h1');
+        if (headerBrand && !headerBrand.dataset.homeBound) {
+          headerBrand.dataset.homeBound = '1';
+          headerBrand.classList.add('cursor-pointer');
+          headerBrand.title = 'Go to Home Screen';
+          headerBrand.addEventListener('click', () => {
+            if (getLoggedInCustomerAccount()) switchCustomerTab('new');
+            else switchCustomerTab('home');
+          });
+        }
+      }
+
+      // ========================================================================
+      // 3. 10-SECOND AUTO-SCROLL PROMOTIONAL BANNER SLIDER ENGINE
+      // ========================================================================
+      function buildBannerSliderHtml(banners, containerPrefix = 'home') {
+        if (!banners || banners.length === 0) {
+          return `
+            <div class="relative rounded-2xl overflow-hidden shadow-md border-2 border-emerald-500/60 bg-gradient-to-r from-emerald-900 via-slate-900 to-indigo-950 text-white p-6 sm:p-8">
+              <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                <div class="space-y-2 max-w-2xl">
+                  <span class="px-3 py-1 rounded-full bg-amber-400 text-slate-950 font-extrabold text-[11px] uppercase">⚡ RNS FINANCE — Instant Digital Credit</span>
+                  <h3 class="text-xl sm:text-2xl font-extrabold leading-tight">Personal Loan & Online Shopping EMI — ₹1,000 से ₹50,000 तक</h3>
+                  <p class="text-xs sm:text-sm text-emerald-200 font-medium">100% पेपरलेस प्रक्रिया • 1 से 24 महीने की आसान किस्तें • अप्रूवल के 24 घंटे के अंदर सीधे बैंक खाते में ट्रांसफर।</p>
+                </div>
+                <button type="button" onclick="switchCustomerTab('new')" class="px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-xl shrink-0 transition">
+                  🔓 Login / Register Now →
+                </button>
+              </div>
+            </div>`;
+        }
+
+        const safeIdx = ((rnsCurrentSlideIdx % banners.length) + banners.length) % banners.length;
+        const activeBanner = banners[safeIdx];
+
+        return `
+          <div class="relative rounded-2xl overflow-hidden shadow-lg border-2 border-emerald-500/70 bg-slate-950 group">
+            <div class="w-full h-[190px] sm:h-[290px] md:h-[340px] relative bg-slate-900 flex items-center justify-center overflow-hidden">
+              <img src="${escapeHtml(activeBanner.url)}" alt="${escapeHtml(activeBanner.title || 'RNS Finance Banner')}" class="w-full h-full object-cover transition-all duration-500">
+              ${activeBanner.title ? `
+                <div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-4 py-3 text-white">
+                  <div class="font-extrabold text-xs sm:text-base">${escapeHtml(activeBanner.title)}</div>
+                </div>` : ''}
+            </div>
+
+            ${banners.length > 1 ? `
+              <button type="button" onclick="stepHomeBannerSlider(-1)" class="absolute left-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/55 hover:bg-black/80 text-white font-extrabold flex items-center justify-center shadow">❮</button>
+              <button type="button" onclick="stepHomeBannerSlider(1)" class="absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/55 hover:bg-black/80 text-white font-extrabold flex items-center justify-center shadow">❯</button>
+              <div class="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-black/65 text-white text-[10px] font-extrabold">${safeIdx + 1} / ${banners.length}</div>
+              <div class="bg-slate-900/95 py-2 px-3 flex items-center justify-center gap-2">
+                ${banners.map((_, idx) => `
+                  <button type="button" onclick="jumpHomeBannerSlider(${idx})" class="h-2 rounded-full transition-all ${idx === safeIdx ? 'w-7 bg-emerald-400' : 'w-2 bg-slate-500 hover:bg-slate-300'}"></button>
+                `).join('')}
+              </div>` : ''}
+          </div>`;
+      }
+
+      window.renderHomeBannerSliders = function() {
+        const db = getCloudData();
+        const banners = (db.siteBranding && Array.isArray(db.siteBranding.banners)) ? db.siteBranding.banners : [];
+        const homeBox = document.getElementById('rnsHomeBannerSliderBox');
+        if (homeBox) homeBox.innerHTML = buildBannerSliderHtml(banners, 'home');
+        const dashBox = document.getElementById('rnsDashBannerSliderBox');
+        if (dashBox) dashBox.innerHTML = buildBannerSliderHtml(banners, 'dash');
+      };
+
+      window.stepHomeBannerSlider = function(delta) {
+        const db = getCloudData();
+        const len = (db.siteBranding && db.siteBranding.banners) ? db.siteBranding.banners.length : 0;
+        if (len <= 1) return;
+        rnsCurrentSlideIdx = (rnsCurrentSlideIdx + delta + len) % len;
+        renderHomeBannerSliders();
+        restartBannerAutoTimer();
+      };
+
+      window.jumpHomeBannerSlider = function(idx) {
+        rnsCurrentSlideIdx = idx;
+        renderHomeBannerSliders();
+        restartBannerAutoTimer();
+      };
+
+      function restartBannerAutoTimer() {
+        if (rnsSliderTimer) clearInterval(rnsSliderTimer);
+        rnsSliderTimer = setInterval(() => {
+          const db = getCloudData();
+          const len = (db.siteBranding && db.siteBranding.banners) ? db.siteBranding.banners.length : 0;
+          if (len <= 1) return;
+          const homeVisible = document.getElementById('rnsHomeScreenSection') && !document.getElementById('rnsHomeScreenSection').classList.contains('hidden');
+          const dashSliderVisible = Boolean(document.getElementById('rnsDashBannerSliderBox'));
+          if (homeVisible || dashSliderVisible) {
+            rnsCurrentSlideIdx = (rnsCurrentSlideIdx + 1) % len;
+            renderHomeBannerSliders();
+          }
+        }, 10000); // Exact 10-second auto-slide
+      }
+
+      // ========================================================================
+      // 4. CUSTOMER LOGIN, NEW REGISTRATION & FORGOT/RESET PASSWORD UI + LOGIC
+      // ========================================================================
+      window.switchCustomerAuthSubTab = function(subTab) {
+        rnsAuthSubTab = subTab;
+        renderCustomerAuthOrDashboard();
+      };
+
+      window.submitCustomerRegister = function(e) {
+        e.preventDefault();
+        const name = document.getElementById('custRegName').value.trim();
+        const mobile = document.getElementById('custRegMobile').value.trim().replace(/\D/g, '').slice(-10);
+        const email = document.getElementById('custRegEmail').value.trim().toLowerCase();
+        const pass = document.getElementById('custRegPass').value;
+        const pass2 = document.getElementById('custRegPass2').value;
+        const errEl = document.getElementById('custAuthMsgBox');
+
+        const showErr = (m) => {
+          if (errEl) { errEl.className = 'p-2.5 rounded-xl bg-rose-50 border border-rose-400 text-rose-700 font-bold text-xs'; errEl.innerText = m; }
+        };
+
+        if (name.length < 2) return showErr('❌ कृपया अपना सही पूरा नाम दर्ज करें।');
+        if (!isValidMobile(mobile)) return showErr('❌ कृपया एक मान्य 10-अंकों का मोबाइल नंबर दर्ज करें।');
+        if (!isValidEmail(email)) return showErr('❌ कृपया एक सही Email ID दर्ज करें (जैसे name@gmail.com)।');
+        if (!pass || pass.length < 4) return showErr('❌ पासवर्ड कम से कम 4 अक्षरों का होना चाहिए।');
+        if (pass !== pass2) return showErr('❌ दोनों पासवर्ड आपस में मेल नहीं खा रहे हैं।');
+
+        const db = getCloudData();
+        const dupMob = (db.customerAccounts || []).find(a => a.mobile === mobile);
+        if (dupMob) return showErr('❌ यह मोबाइल नंबर पहले से रजिस्टर्ड है! कृपया Login या Forgot Password करें।');
+        const dupEmail = (db.customerAccounts || []).find(a => String(a.email || '').toLowerCase() === email);
+        if (dupEmail) return showErr('❌ यह Email ID पहले से रजिस्टर्ड है! कृपया Login या Forgot Password करें।');
+
+        const newAcc = {
+          id: 'CUST' + Math.floor(100000 + Math.random() * 900000),
+          name,
+          mobile,
+          email,
+          passwordHash: window.RNS6E.hashCustomerPassword(pass),
+          resetCode: '',
+          resetRequested: false,
+          resetRequestedAt: '',
+          createdAt: new Date().toLocaleDateString('hi-IN'),
+          updatedAt: Date.now()
+        };
+
+        db.customerAccounts.unshift(newAcc);
+        saveCloudData(db, `🎉 Welcome ${name}! Account Registered & Synced to Cloud!`);
+        setLoggedInCustomerSession(newAcc.id);
+        rnsDashMode = 'hub';
+        rnsDashSelectedOrderId = '';
+        updateTab1ButtonLabels();
+        renderCustomerAuthOrDashboard();
+        syncFooterAndFeedbackVisibility();
+      };
+
+      window.submitCustomerLogin = function(e) {
+        e.preventDefault();
+        const idRaw = document.getElementById('custLoginId').value.trim();
+        const pass = document.getElementById('custLoginPass').value;
+        const errEl = document.getElementById('custAuthMsgBox');
+
+        const showErr = (m) => {
+          if (errEl) { errEl.className = 'p-2.5 rounded-xl bg-rose-50 border border-rose-400 text-rose-700 font-bold text-xs'; errEl.innerText = m; }
+        };
+
+        if (!idRaw || !pass) return showErr('❌ कृपया अपना Mobile Number / Email ID और Password दर्ज करें।');
+
+        const db = getCloudData();
+        const cleanMob = idRaw.replace(/\D/g, '').slice(-10);
+        const cleanEmail = idRaw.toLowerCase();
+
+        const acc = (db.customerAccounts || []).find(a =>
+          (cleanMob.length === 10 && a.mobile === cleanMob) ||
+          String(a.email || '').toLowerCase() === cleanEmail
+        );
+
+        if (!acc) return showErr('❌ यह Mobile Number या Email ID रजिस्टर्ड नहीं है! कृपया पहले New Registration करें।');
+
+        const enteredHash = window.RNS6E.hashCustomerPassword(pass);
+        if (acc.passwordHash !== enteredHash) {
+          return showErr('❌ गलत पासवर्ड! यदि आप पासवर्ड भूल गए हैं, तो नीचे "Forgot / Reset Password" पर टैप करें।');
+        }
+
+        setLoggedInCustomerSession(acc.id);
+        rnsDashMode = 'hub';
+        rnsDashSelectedOrderId = '';
+        showCloudNotification(`✅ Welcome back, ${acc.name}!`);
+        updateTab1ButtonLabels();
+        renderCustomerAuthOrDashboard();
+        syncFooterAndFeedbackVisibility();
+      };
+
+      // Request Reset Code directly inside Portal -> Live Alert in Owner Portal '🔑 Reset Password' Tab (NO Customer WhatsApp button)
+      window.submitCustomerResetCodeRequest = function() {
+        const idEl = document.getElementById('custResetLookupId');
+        const msgEl = document.getElementById('custAuthMsgBox');
+        const idRaw = idEl ? idEl.value.trim() : '';
+
+        const setBox = (ok, txt) => {
+          if (!msgEl) return;
+          msgEl.className = ok
+            ? 'p-3 rounded-xl bg-emerald-50 border-2 border-emerald-500 text-emerald-900 font-bold text-xs'
+            : 'p-2.5 rounded-xl bg-rose-50 border border-rose-400 text-rose-700 font-bold text-xs';
+          msgEl.innerText = txt;
+        };
+
+        if (!idRaw) return setBox(false, '❌ कृपया अपना रजिस्टर्ड 10-अंकों का Mobile Number या Email ID डालें।');
+
+        const db = getCloudData();
+        const cleanMob = idRaw.replace(/\D/g, '').slice(-10);
+        const cleanEmail = idRaw.toLowerCase();
+
+        const acc = (db.customerAccounts || []).find(a =>
+          (cleanMob.length === 10 && a.mobile === cleanMob) ||
+          String(a.email || '').toLowerCase() === cleanEmail
+        );
+
+        if (!acc) {
+          return setBox(false, '❌ यह अकाउंट हमारे सिस्टम में रजिस्टर्ड नहीं है। कृपया पहले "New Registration" में जाकर अपना अकाउंट बनाएँ।');
+        }
+
+        acc.resetRequested = true;
+        acc.resetRequestedAt = new Date().toLocaleString('hi-IN');
+        acc.updatedAt = Date.now();
+        saveCloudData(db, `🔔 Password Reset Request Sent for ${acc.name}!`);
+        setBox(true, `✅ ${acc.name} जी (+91 ${acc.mobile}), आपकी Password Reset रिक्वेस्ट RNS FINANCE एडमिन पोर्टल पर सफलतापूर्वक भेज दी गई है। जैसे ही आपको RNS FINANCE की तरफ़ से Reset Code प्राप्त हो, नीचे डालकर नया पासवर्ड बना लें।`);
+      };
+
+      // Reset Password using EITHER Old Password OR RNS Finance Reset Code
+      window.submitCustomerPasswordReset = function(e) {
+        e.preventDefault();
+        const idRaw = document.getElementById('custResetLookupId').value.trim();
+        const oldOrCode = document.getElementById('custResetOldOrCode').value.trim();
+        const newPass = document.getElementById('custResetNewPass').value;
+        const newPass2 = document.getElementById('custResetNewPass2').value;
+        const msgEl = document.getElementById('custAuthMsgBox');
+
+        const setBox = (ok, txt) => {
+          if (!msgEl) return;
+          msgEl.className = ok
+            ? 'p-3 rounded-xl bg-emerald-50 border-2 border-emerald-500 text-emerald-900 font-bold text-xs'
+            : 'p-2.5 rounded-xl bg-rose-50 border border-rose-400 text-rose-700 font-bold text-xs';
+          msgEl.innerText = txt;
+        };
+
+        if (!idRaw || !oldOrCode || !newPass) return setBox(false, '❌ कृपया सभी ज़रूरी बॉक्स भरें।');
+        if (newPass.length < 4) return setBox(false, '❌ नया पासवर्ड कम से कम 4 अक्षरों का होना चाहिए।');
+        if (newPass !== newPass2) return setBox(false, '❌ दोनों नए पासवर्ड आपस में मेल नहीं खा रहे हैं।');
+
+        const db = getCloudData();
+        const cleanMob = idRaw.replace(/\D/g, '').slice(-10);
+        const cleanEmail = idRaw.toLowerCase();
+
+        const acc = (db.customerAccounts || []).find(a =>
+          (cleanMob.length === 10 && a.mobile === cleanMob) ||
+          String(a.email || '').toLowerCase() === cleanEmail
+        );
+
+        if (!acc) return setBox(false, '❌ यह अकाउंट रजिस्टर्ड नहीं है! कृपया पहले New Registration करें।');
+
+        const oldHash = window.RNS6E.hashCustomerPassword(oldOrCode);
+        const matchesOldPass = (acc.passwordHash === oldHash);
+        const matchesAdminCode = Boolean(acc.resetCode && acc.resetCode.trim().toLowerCase() === oldOrCode.toLowerCase());
+
+        if (!matchesOldPass && !matchesAdminCode) {
+          return setBox(false, '❌ आपका Old Password या RNS Reset Code मेल नहीं खाया! यदि पासवर्ड भूल गए हैं, तो ऊपर "🔔 Request Reset Code" दबाएँ।');
+        }
+
+        acc.passwordHash = window.RNS6E.hashCustomerPassword(newPass);
+        acc.resetCode = '';
+        acc.resetRequested = false;
+        acc.resetRequestedAt = '';
+        acc.updatedAt = Date.now();
+        saveCloudData(db, '✅ Password Updated Successfully! Please Login.');
+        alert('✅ आपका नया पासवर्ड सफलतापूर्वक सेट होकर Supabase में सेव हो गया है! अब आप नए पासवर्ड से लॉगिन कर सकते हैं।');
+        rnsAuthSubTab = 'login';
+        renderCustomerAuthOrDashboard();
+      };
+
+      window.logoutCustomerAccount = function() {
+        if (!confirm('क्या आप अपने Customer Account से Logout करना चाहते हैं?')) return;
+        setLoggedInCustomerSession('');
+        rnsDashSelectedOrderId = '';
+        rnsDashMode = 'hub';
+        restoreFormFileRequiredFlags();
+        updateTab1ButtonLabels();
+        switchCustomerTab('home');
+        showCloudNotification('🔒 Logged out safely!');
+      };
+
+      // ========================================================================
+      // 5. FULL-ACCESS LOGGED-IN DASHBOARD + 1-TAP RE-APPLY LOAN + 24H NOTICE
+      // ========================================================================
+      function restoreFormFileRequiredFlags() {
+        ['file_pan', 'file_photo', 'file_sign', 'file_statement'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.required = true;
+        });
+      }
+
+      window.openCustomerApplyNewLoan = function() {
+        const acc = getLoggedInCustomerAccount();
+        if (!acc) return switchCustomerTab('new');
+        rnsDashMode = 'apply';
+
+        const form = document.getElementById('loanApplicationForm');
+        if (form) form.reset();
+        restoreFormFileRequiredFlags();
+        uploadedDocsTemp = { pan: '', photo: '', sign: '', statement: '', statementName: '' };
+        window._RNS_PENDING_UPLOADS = {};
+        ['prev_pan', 'prev_photo', 'prev_sign'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) { el.src = ''; el.classList.add('hidden'); }
+        });
+        const stEl = document.getElementById('statementUploadStatus');
+        if (stEl) stEl.innerText = '';
+        const pmEl = document.getElementById('promoMsg');
+        if (pmEl) pmEl.innerText = '';
+        appliedPromoDiscount = 0;
+
+        // Auto-fill registered basic details (editable)
+        const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+        setV('appName', acc.name);
+        setV('appMobile', acc.mobile);
+        setV('appEmail', acc.email);
+        if (typeof autoDetectCustomerTypeByMobileOrPan === 'function') autoDetectCustomerTypeByMobileOrPan(false);
+        toggleShoppingAddressField();
+        updateFeeCalculation();
+
+        const modeBanner = document.getElementById('rnsFormModeBannerText');
+        if (modeBanner) modeBanner.innerHTML = '📝 Apply New Loan — आपका नाम, मोबाइल व ईमेल ऑटो-फिल कर दिया गया है (आप बदलाव कर सकते हैं)।';
+
+        renderCustomerAuthOrDashboard();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      };
+
+      // 1-TAP RE-APPLY: Pre-fills all previous data + previous KYC photos & Bank Statement (fully editable!)
+      window.startCustomerReapplyLoan = async function(sourceOrderId = '') {
+        const acc = getLoggedInCustomerAccount();
+        if (!acc) return switchCustomerTab('new');
+        const myLoans = getLoansForCustomerAccount(acc);
+        const prevApp = sourceOrderId
+          ? myLoans.find(a => a.orderId === sourceOrderId) || myLoans[0]
+          : myLoans[0];
+
+        if (!prevApp) return openCustomerApplyNewLoan();
+
+        showCloudNotification('⚡ Loading your previous details & KYC documents...');
+        await hydratePdfVaultForApp(prevApp);
+
+        rnsDashMode = 'reapply';
+        const form = document.getElementById('loanApplicationForm');
+        if (form) form.reset();
+
+        const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = (v !== undefined && v !== null) ? v : ''; };
+
+        const prevLoanAmt = Math.round(Number(prevApp.requestedAmount || prevApp.amount) || 5000);
+        setV('appLoanType', prevApp.loanType || 'Personal Loan');
+        setV('appCustomerType', 'Old Customer');
+        setV('appLoanAmount', prevLoanAmt);
+        const tenureSel = document.getElementById('appTenure');
+        if (tenureSel) {
+          const tVal = String(prevApp.tenure || 6);
+          if ([...tenureSel.options].some(o => o.value === tVal)) tenureSel.value = tVal;
+          else tenureSel.value = '6';
+        }
+        setV('appPurpose', prevApp.purpose || '');
+        setV('appDeliveryAddress', prevApp.deliveryAddress || '');
+        setV('appPromoInput', '');
+        const pmEl = document.getElementById('promoMsg');
+        if (pmEl) pmEl.innerText = '';
+        appliedPromoDiscount = 0;
+
+        setV('appName', prevApp.name || acc.name);
+        setV('appDob', prevApp.dob || '');
+        setV('appMobile', prevApp.mobile || acc.mobile);
+        setV('appEmail', prevApp.email || acc.email);
+        setV('appAadhaar', prevApp.aadhaar || '');
+        setV('appPan', prevApp.pan || '');
+        setV('appRefName', prevApp.refName || '');
+        setV('appRefMobile', prevApp.refMobile || '');
+        setV('appBankName', prevApp.bankName || '');
+        setV('appBankHolder', prevApp.bankHolder || prevApp.name || acc.name);
+        setV('appAccNo', prevApp.accNo || '');
+        setV('appIfsc', prevApp.ifsc || '');
+
+        // Pre-attach previous KYC photos & 3-Month Bank Statement (0 KB extra storage if unchanged; user can still replace any file!)
+        const prevPan = (prevApp.docs && prevApp.docs.pan) ? prevApp.docs.pan : '';
+        const prevPhoto = (prevApp.docs && prevApp.docs.photo) ? prevApp.docs.photo : '';
+        const prevSign = getCustomerLatestSignature(prevApp) || ((prevApp.docs && prevApp.docs.sign) ? prevApp.docs.sign : '');
+        const prevStmt = (prevApp.docs && prevApp.docs.statement) ? prevApp.docs.statement : '';
+        const prevStmtName = (prevApp.docs && prevApp.docs.statementName) ? prevApp.docs.statementName : 'Previous_Bank_Statement.pdf';
+
+        uploadedDocsTemp = {
+          pan: prevPan,
+          photo: prevPhoto,
+          sign: prevSign,
+          statement: prevStmt,
+          statementName: prevStmtName
+        };
+        window._RNS_PENDING_UPLOADS = {};
+
+        const attachPrevImg = (fileInputId, previewId, url) => {
+          const fi = document.getElementById(fileInputId);
+          const pv = document.getElementById(previewId);
+          if (url) {
+            if (fi) fi.required = false;
+            if (pv) { pv.src = url; pv.classList.remove('hidden'); }
+          } else {
+            if (fi) fi.required = true;
+            if (pv) { pv.src = ''; pv.classList.add('hidden'); }
+          }
+        };
+        attachPrevImg('file_pan', 'prev_pan', prevPan);
+        attachPrevImg('file_photo', 'prev_photo', prevPhoto);
+        attachPrevImg('file_sign', 'prev_sign', prevSign);
+
+        const stmtInput = document.getElementById('file_statement');
+        const stEl = document.getElementById('statementUploadStatus');
+        if (prevStmt) {
+          if (stmtInput) stmtInput.required = false;
+          if (stEl) stEl.innerText = `✔ Old Statement Auto-Attached (${prevStmtName}) — Change Optional`;
+        } else {
+          if (stmtInput) stmtInput.required = true;
+          if (stEl) stEl.innerText = '';
+        }
+
+        toggleShoppingAddressField();
+        updateFeeCalculation();
+
+        const modeBanner = document.getElementById('rnsFormModeBannerText');
+        if (modeBanner) {
+          modeBanner.innerHTML = `🔄 1-Tap Re-Apply Mode (Loaded from ${escapeHtml(prevApp.orderId)}) — आपका पुराना डेटा, फोटो व बैंक स्टेटमेंट पहले से भरा है। आप Loan Type, Amount, Months, Promo Code या कोई भी जानकारी बदल सकते हैं या सीधे Submit दबा सकते हैं!`;
+        }
+
+        renderCustomerAuthOrDashboard();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      };
+
+      window.returnToCustomerDashboardHub = function() {
+        rnsDashMode = 'hub';
+        restoreFormFileRequiredFlags();
+        renderCustomerAuthOrDashboard();
+      };
+
+      window.selectDashboardLoanCard = function(orderId) {
+        rnsDashSelectedOrderId = orderId;
+        rnsDashMode = 'hub';
+        renderCustomerAuthOrDashboard();
+      };
+
+      // Renders Full A-to-Z Tracking Card inside Dashboard (with Running Lock + Payment Dates + 24H Notice)
+      function renderFullAccessLoanDetailInto(app, targetContainerId) {
+        const target = document.getElementById(targetContainerId);
+        if (!target || !app) return;
+
+        // Reuse existing full renderCustomerTrackingCard cleanly via temporary container swap
+        const pubTrackEl = document.getElementById('trackingResultContainer');
+        const savedPubHtml = pubTrackEl ? pubTrackEl.innerHTML : '';
+
+        if (pubTrackEl && typeof window._RNS_ORIG_RENDER_TRACKING_CARD === 'function') {
+          window._RNS_ORIG_RENDER_TRACKING_CARD(app);
+          target.innerHTML = pubTrackEl.innerHTML;
+          pubTrackEl.innerHTML = savedPubHtml;
+        }
+
+        const locked = window.RNS6E.isLoanLocked(app);
+        const lastPayDate = window.RNS6E.getLastPaymentDate(app);
+        const nextDueDate = window.RNS6E.getNextEmiDueDate(app);
+        const cardRoot = target.firstElementChild;
+
+        if (cardRoot) {
+          // 1. Inject Payment Dates + 24 Hours Loan Transfer Notice Strip at top
+          const strip = document.createElement('div');
+          strip.className = 'grid grid-cols-1 sm:grid-cols-3 gap-2 p-3 rounded-xl bg-indigo-50 dark:bg-slate-800 border border-indigo-300 text-[11px]';
+          strip.innerHTML = `
+            <div><span class="text-slate-500 block font-bold">📅 Last Payment Date</span><strong class="text-emerald-700">${escapeHtml(lastPayDate)}</strong></div>
+            <div><span class="text-slate-500 block font-bold">⏰ Next EMI Due Date</span><strong class="text-indigo-800 dark:text-indigo-300">${escapeHtml(nextDueDate)}</strong></div>
+            <div><span class="text-slate-500 block font-bold">⚡ Loan Transfer Time</span><strong class="text-amber-800 dark:text-amber-300">Within 24 Hours of Approval</strong></div>
+          `;
+          const firstHeader = cardRoot.firstElementChild;
+          if (firstHeader) firstHeader.insertAdjacentElement('afterend', strip);
+
+          // 2. If Approved (or Processing/Verification) and not yet disbursed, show clear 24-Hour Transfer Notice
+          const isShopping = app.loanType && app.loanType.toLowerCase().includes('shopping');
+          const hasDisbursed = isShopping ? Boolean(app.shoppingTrackingNo) : Boolean(app.disbursalUtrNo);
+          if (app.status === 'Approved' && !hasDisbursed) {
+            const notice24 = document.createElement('div');
+            notice24.className = 'p-3.5 rounded-xl bg-emerald-50 dark:bg-slate-800 border-2 border-emerald-500 text-emerald-950 dark:text-emerald-200 text-xs font-bold flex items-center gap-2';
+            notice24.innerHTML = `<i class="fa-solid fa-clock text-emerald-700 text-base"></i> <span>⏳ <strong>Loan Transfer Time (24 Hours):</strong> आपका लोन अप्रूव हो चुका है — स्वीकृत राशि / ऑर्डर अगले <strong>24 घंटे</strong> के अंदर आपके बैंक खाते / डिलीवरी पते पर प्रोसेस व ट्रांसफर कर दिया जाएगा।</span>`;
+            strip.insertAdjacentElement('afterend', notice24);
+          }
+
+          // 3. Enforce Strict Lock when status is 'Loan Running' or 'Loan Closed'
+          if (locked) {
+            target.querySelectorAll('input[onchange*="customerReuploadDocument"], button[onclick*="submitCustomerFullApplicationReupdate"]').forEach(el => {
+              const parentBox = el.closest('div.p-3\\.5, div.p-4');
+              if (parentBox) parentBox.remove();
+            });
+            const lockBadge = document.createElement('div');
+            lockBadge.className = 'p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 text-slate-700 dark:text-slate-300 text-[11px] font-extrabold flex items-center justify-between';
+            lockBadge.innerHTML = `<span>🔒 Documents, Bank Statement & Application Details are Locked (${escapeHtml(app.status)})</span><span class="px-2 py-0.5 rounded bg-slate-800 text-white text-[10px]">Verified & Locked</span>`;
+            strip.insertAdjacentElement('afterend', lockBadge);
+          }
+        }
+      }
+
+      window.refreshLoggedInCustomerDashboard = function() {
+        if (getLoggedInCustomerAccount() && rnsCurrentCustomerTab === 'new' && rnsDashMode === 'hub') {
+          renderCustomerAuthOrDashboard();
+        }
+      };
+
+      window.renderCustomerAuthOrDashboard = function() {
+        ensureCustomer6EDomReady();
+        const container = document.getElementById('rnsCustomerAuthDashContainer');
+        const loanCard = document.getElementById('rnsLoanFormCardWrapper');
+        const backBar = document.getElementById('rnsFormTopBackBar');
+        if (!container) return;
+
+        const acc = getLoggedInCustomerAccount();
+        updateTab1ButtonLabels();
+
+        // CASE A: NOT LOGGED IN -> SHOW LOGIN / REGISTRATION / FORGOT-RESET PASSWORD SCREEN
+        if (!acc) {
+          if (loanCard) loanCard.classList.add('hidden');
+          if (backBar) backBar.classList.add('hidden');
+          container.classList.remove('hidden');
+
+          let formBodyHtml = '';
+          if (rnsAuthSubTab === 'login') {
+            formBodyHtml = `
+              <form onsubmit="submitCustomerLogin(event)" class="space-y-3.5">
+                <div>
+                  <label class="block font-bold mb-1">Registered Mobile Number or Email ID *</label>
+                  <input type="text" id="custLoginId" required placeholder="Enter 10-Digit Mobile or Email ID" class="w-full rounded-xl border-2 border-slate-300 px-3.5 py-2.5 font-bold text-xs">
+                </div>
+                <div>
+                  <label class="block font-bold mb-1">Password *</label>
+                  <input type="password" id="custLoginPass" required placeholder="Enter your password" class="w-full rounded-xl border-2 border-slate-300 px-3.5 py-2.5 font-bold text-xs">
+                </div>
+                <button type="submit" class="w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-sm shadow-lg">
+                  🔓 Login to Customer Dashboard
+                </button>
+                <div class="flex items-center justify-between pt-1 text-[11px]">
+                  <button type="button" onclick="switchCustomerAuthSubTab('forgot')" class="text-rose-600 dark:text-rose-400 font-extrabold underline">🔑 Forgot / Reset Password?</button>
+                  <button type="button" onclick="switchCustomerAuthSubTab('register')" class="text-indigo-700 dark:text-indigo-400 font-extrabold underline">New User? Register Here →</button>
+                </div>
+              </form>`;
+          } else if (rnsAuthSubTab === 'register') {
+            formBodyHtml = `
+              <form onsubmit="submitCustomerRegister(event)" class="space-y-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block font-bold mb-1">Full Name *</label>
+                    <input type="text" id="custRegName" required placeholder="Enter your full name" class="w-full rounded-xl border-2 border-slate-300 px-3 py-2 font-bold text-xs">
+                  </div>
+                  <div>
+                    <label class="block font-bold mb-1">Mobile Number (10 Digits) *</label>
+                    <input type="tel" id="custRegMobile" required maxlength="10" placeholder="Valid 10-Digit Mobile" class="w-full rounded-xl border-2 border-slate-300 px-3 py-2 font-bold text-xs">
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label class="block font-bold mb-1">Email ID *</label>
+                    <input type="email" id="custRegEmail" required placeholder="yourname@gmail.com" class="w-full rounded-xl border-2 border-slate-300 px-3 py-2 font-bold text-xs">
+                  </div>
+                  <div>
+                    <label class="block font-bold mb-1">Create Password *</label>
+                    <input type="password" id="custRegPass" required minlength="4" placeholder="Min 4 characters" class="w-full rounded-xl border-2 border-slate-300 px-3 py-2 font-bold text-xs">
+                  </div>
+                  <div>
+                    <label class="block font-bold mb-1">Confirm Password *</label>
+                    <input type="password" id="custRegPass2" required minlength="4" placeholder="Re-enter password" class="w-full rounded-xl border-2 border-slate-300 px-3 py-2 font-bold text-xs">
+                  </div>
+                </div>
+                <button type="submit" class="w-full py-3 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white font-extrabold text-sm shadow-lg">
+                  ✨ Create Account & Continue
+                </button>
+                <div class="text-center text-[11px]">
+                  Already registered? <button type="button" onclick="switchCustomerAuthSubTab('login')" class="text-emerald-700 font-extrabold underline">Login Here</button>
+                </div>
+              </form>`;
+          } else {
+            formBodyHtml = `
+              <form onsubmit="submitCustomerPasswordReset(event)" class="space-y-3.5">
+                <div class="p-3 rounded-xl bg-amber-50 dark:bg-slate-800 border border-amber-400 text-[11px] text-amber-950 dark:text-amber-200 space-y-2">
+                  <div class="font-extrabold">🔑 पासवर्ड बदलें या नया Reset Code मंगवाएँ (रजिस्टर्ड कस्टमर्स के लिए):</div>
+                  <div>1. अपना रजिस्टर्ड Mobile/Email डालें। यदि पुराना पासवर्ड भूल गए हैं, तो पहले <strong>"🔔 Request Reset Code"</strong> दबाएँ—रिक्वेस्ट सीधे RNS FINANCE एडमिन के पास पहुँच जाएगी।</div>
+                  <div>2. अपना <strong>Old Password</strong> या <strong>RNS FINANCE द्वारा दिया गया Reset Code</strong> डालकर नया पासवर्ड बना लें।</div>
+                </div>
+
+                <div>
+                  <label class="block font-bold mb-1">Registered Mobile Number or Email ID *</label>
+                  <div class="flex gap-2">
+                    <input type="text" id="custResetLookupId" required placeholder="Registered 10-Digit Mobile or Email" class="flex-grow rounded-xl border-2 border-slate-300 px-3 py-2 font-bold text-xs">
+                    <button type="button" onclick="submitCustomerResetCodeRequest()" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-[11px] shadow shrink-0">
+                      🔔 Request Reset Code
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block font-bold mb-1">Old Password OR RNS Finance Reset Code *</label>
+                  <input type="text" id="custResetOldOrCode" required placeholder="Enter Old Password or Admin Reset Code" class="w-full rounded-xl border-2 border-slate-300 px-3 py-2 font-mono font-bold text-xs">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block font-bold mb-1">New Password *</label>
+                    <input type="password" id="custResetNewPass" required minlength="4" placeholder="Create New Password" class="w-full rounded-xl border-2 border-slate-300 px-3 py-2 font-bold text-xs">
+                  </div>
+                  <div>
+                    <label class="block font-bold mb-1">Confirm New Password *</label>
+                    <input type="password" id="custResetNewPass2" required minlength="4" placeholder="Confirm New Password" class="w-full rounded-xl border-2 border-slate-300 px-3 py-2 font-bold text-xs">
+                  </div>
+                </div>
+
+                <button type="submit" class="w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-sm shadow-lg">
+                  ✅ Save New Password
+                </button>
+                <div class="text-center text-[11px]">
+                  <button type="button" onclick="switchCustomerAuthSubTab('login')" class="text-indigo-700 font-extrabold underline">← Back to Login</button>
+                </div>
+              </form>`;
+          }
+
+          container.innerHTML = `
+            <div class="max-w-lg mx-auto bg-white card-bg rounded-2xl shadow-xl border-2 border-emerald-500 p-5 space-y-4 text-xs">
+              <div class="flex items-center justify-between border-b pb-3">
+                <div>
+                  <h3 class="text-base font-extrabold text-slate-900 dark:text-white">🔐 RNS FINANCE — Customer Account</h3>
+                  <p class="text-[11px] text-slate-500">100% Secure In-House Portal • Cloud Synced</p>
+                </div>
+                <button type="button" onclick="switchCustomerTab('home')" class="px-3 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 font-bold text-[11px]">🏠 Home</button>
+              </div>
+
+              <div class="grid grid-cols-3 gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                <button type="button" onclick="switchCustomerAuthSubTab('login')" class="py-2 rounded-lg font-extrabold text-[11px] transition ${rnsAuthSubTab === 'login' ? 'bg-emerald-700 text-white shadow' : 'text-slate-600 dark:text-slate-300'}">🔓 Login</button>
+                <button type="button" onclick="switchCustomerAuthSubTab('register')" class="py-2 rounded-lg font-extrabold text-[11px] transition ${rnsAuthSubTab === 'register' ? 'bg-indigo-700 text-white shadow' : 'text-slate-600 dark:text-slate-300'}">✨ Register</button>
+                <button type="button" onclick="switchCustomerAuthSubTab('forgot')" class="py-2 rounded-lg font-extrabold text-[11px] transition ${rnsAuthSubTab === 'forgot' ? 'bg-amber-600 text-white shadow' : 'text-slate-600 dark:text-slate-300'}">🔑 Reset Pass</button>
+              </div>
+
+              <div id="custAuthMsgBox" class="hidden"></div>
+              ${formBodyHtml}
+            </div>`;
+          return;
+        }
+
+        // CASE B: LOGGED IN -> APPLY / RE-APPLY FORM MODE
+        if (rnsDashMode === 'apply' || rnsDashMode === 'reapply') {
+          container.classList.add('hidden');
+          if (loanCard) loanCard.classList.remove('hidden');
+          if (backBar) backBar.classList.remove('hidden');
+          return;
+        }
+
+        // CASE C: LOGGED IN -> FULL-ACCESS CUSTOMER DASHBOARD HUB
+        if (loanCard) loanCard.classList.add('hidden');
+        if (backBar) backBar.classList.add('hidden');
+        container.classList.remove('hidden');
+
+        const myLoans = getLoansForCustomerAccount(acc);
+        if (myLoans.length > 0 && (!rnsDashSelectedOrderId || !myLoans.some(a => a.orderId === rnsDashSelectedOrderId))) {
+          rnsDashSelectedOrderId = myLoans[0].orderId;
+        }
+        const activeLoan = myLoans.find(a => a.orderId === rnsDashSelectedOrderId) || null;
+
+        container.innerHTML = `
+          <!-- TOP WELCOME & QUICK ACTIONS BAR -->
+          <div class="bg-gradient-to-r from-slate-900 via-emerald-950 to-slate-900 text-white rounded-2xl p-5 shadow-lg border border-emerald-500/40 space-y-4 text-xs">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-extrabold text-[10.5px]">✔ VERIFIED CUSTOMER DASHBOARD</span>
+                <h3 class="text-xl font-extrabold mt-1.5">नमस्ते, ${escapeHtml(acc.name)} जी! 👋</h3>
+                <p class="text-slate-300 text-[11px] mt-0.5">📞 +91 ${escapeHtml(acc.mobile)} • ✉️ ${escapeHtml(acc.email)} • Total Loans: <strong>${myLoans.length}</strong></p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="openCustomerApplyNewLoan()" class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold shadow flex items-center gap-1.5">
+                  ⚡ Apply for Loan
+                </button>
+                ${myLoans.length > 0 ? `
+                  <button type="button" onclick="startCustomerReapplyLoan('${escapeHtml(myLoans[0].orderId)}')" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold shadow flex items-center gap-1.5">
+                    🔄 1-Tap Re-Apply Loan
+                  </button>` : ''}
+                <button type="button" onclick="logoutCustomerAccount()" class="px-3.5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold shadow">
+                  🚪 Logout
+                </button>
+              </div>
+            </div>
+          </div>
+
+          ${myLoans.length === 0 ? `
+            <!-- NEW REGISTERED CUSTOMER (0 LOANS YET) -> BANNER SLIDER + HIGHLIGHTS SO SCREEN NEVER LOOKS BLANK -->
+            <div class="space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div class="bg-white card-bg p-4 rounded-2xl border-2 border-emerald-200 shadow-sm">
+                  <div class="text-emerald-700 font-extrabold text-sm">⚡ 24 Hours Bank Transfer</div>
+                  <p class="text-slate-500 mt-1 text-[11px]">लोन अप्रूव होने के 24 घंटे के अंदर राशि सीधे आपके वेरिफाइड बैंक खाते में ट्रांसफर होती है।</p>
+                </div>
+                <div class="bg-white card-bg p-4 rounded-2xl border-2 border-indigo-200 shadow-sm">
+                  <div class="text-indigo-700 font-extrabold text-sm">🛍️ Personal & Shopping EMI</div>
+                  <p class="text-slate-500 mt-1 text-[11px]">₹1,000 से ₹50,000 तक पर्सनल लोन या ऑनलाइन शॉपिंग फाइनेंस — 1 से 24 महीने की आसान EMI।</p>
+                </div>
+                <div class="bg-white card-bg p-4 rounded-2xl border-2 border-amber-200 shadow-sm">
+                  <div class="text-amber-700 font-extrabold text-sm">📄 100% Paperless KYC</div>
+                  <p class="text-slate-500 mt-1 text-[11px]">केवल PAN, Live Photo, Signature और 3-Month Bank Statement से घर बैठे तुरंत आवेदन करें।</p>
+                </div>
+              </div>
+              <div id="rnsDashBannerSliderBox"></div>
+            </div>
+          ` : `
+            <!-- MY LOANS FULL ACCESS HUB -->
+            <div class="space-y-4 text-xs">
+              <div class="bg-white card-bg rounded-2xl p-4 border-2 border-emerald-400 shadow-sm space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="font-extrabold text-slate-900 dark:text-white text-sm">📂 My Loans — Full A-to-Z Access (${myLoans.length})</span>
+                  <span class="text-[11px] text-emerald-700 font-bold">Select any loan below for Complete History, All Receipts, Agreement, Re-upload & QR</span>
+                </div>
+                <div class="flex gap-2 overflow-x-auto pb-1">
+                  ${myLoans.map((a, idx) => {
+                    const isSel = activeLoan && a.orderId === activeLoan.orderId;
+                    const isRej = a.status === 'Rejected';
+                    return `
+                      <button type="button" onclick="selectDashboardLoanCard('${escapeHtml(a.orderId)}')" class="shrink-0 px-3.5 py-2 rounded-xl border-2 font-extrabold text-left transition ${isSel ? 'bg-emerald-700 text-white border-emerald-800 shadow' : 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-300 hover:border-emerald-500'}">
+                        <div class="text-xs">#${idx + 1} ${escapeHtml(a.orderId)} — ₹${isRej ? 0 : a.amount}</div>
+                        <div class="text-[10px] opacity-85">${escapeHtml(a.loanType)} • [${escapeHtml(a.status)}]</div>
+                      </button>`;
+                  }).join('')}
+                </div>
+              </div>
+
+              <div id="rnsDashLoanDetailContainer"></div>
+            </div>
+          `}
+        `;
+
+        if (myLoans.length === 0) {
+          renderHomeBannerSliders();
+        } else if (activeLoan) {
+          renderFullAccessLoanDetailInto(activeLoan, 'rnsDashLoanDetailContainer');
+        }
+      };
+
+      // ========================================================================
+      // 6. WRAP submitLoanApplication SO LOGGED-IN USER'S NEW LOAN LINKS TO ACCOUNT
+      // ========================================================================
+      const origSubmitLoan = window.submitLoanApplication;
+      window.submitLoanApplication = async function(e) {
+        const acc = getLoggedInCustomerAccount();
+        const prevCount = (getCloudData().applications || []).length;
+        await origSubmitLoan(e);
+
+        const db = getCloudData();
+        const newCount = (db.applications || []).length;
+        if (newCount > prevCount && db.applications[0]) {
+          restoreFormFileRequiredFlags();
+          if (acc) {
+            db.applications[0].accountId = acc.id;
+            db.applications[0].updatedAt = Date.now();
+            saveCloudData(db, `✅ Loan ${db.applications[0].orderId} Linked to Your Account!`);
+            rnsDashSelectedOrderId = db.applications[0].orderId;
+            rnsDashMode = 'hub';
+            switchCustomerTab('new');
+          }
+        }
+      };
+
+      // ========================================================================
+      // 7. PUBLIC TRACKING PORTAL (PAYMENT-ONLY MODE: EMI DATE + QR + LATEST RECEIPT)
+      // ========================================================================
+      window._RNS_ORIG_RENDER_TRACKING_CARD = window.renderCustomerTrackingCard;
+
+      window.openLoanInsideCustomerDashboard = function(orderId) {
+        rnsDashSelectedOrderId = orderId;
+        rnsDashMode = 'hub';
+        switchCustomerTab('new');
+      };
+
+      window.renderCustomerTrackingCard = function(app) {
+        const container = document.getElementById('trackingResultContainer');
+        if (!container || !app) return;
+
+        const isRejected = (app.status === 'Rejected');
+        const inApprovedOrRunning = ['Approved', 'Loan Running'].includes(app.status);
+        const lastPayDate = window.RNS6E.getLastPaymentDate(app);
+        const nextDueDate = window.RNS6E.getNextEmiDueDate(app);
+        const emis = app.emis || [];
+        const latestEmiIdx = emis.length > 0 ? (emis.length - 1) : -1;
+        const latestEmi = latestEmiIdx >= 0 ? emis[latestEmiIdx] : null;
+        const loggedAcc = getLoggedInCustomerAccount();
+        const isOwnLoggedLoan = loggedAcc && (
+          (app.accountId && app.accountId === loggedAcc.id) ||
+          String(app.mobile || '').slice(-10) === String(loggedAcc.mobile || '').slice(-10)
+        );
+
+        const statusBadgeColors = {
+          'Processing': 'bg-sky-100 text-sky-800 border-sky-300',
+          'Verification': 'bg-purple-100 text-purple-800 border-purple-300',
+          'Approved': 'bg-emerald-100 text-emerald-800 border-emerald-400',
+          'Loan Running': 'bg-indigo-100 text-indigo-900 border-indigo-400',
+          'Rejected': 'bg-rose-600 text-white border-rose-700',
+          'Loan Closed': 'bg-teal-100 text-teal-900 border-teal-400'
+        };
+
+        let qrHtml = '';
+        if (!isRejected && inApprovedOrRunning) {
+          const upiId = app.upiId || 'rahul9656170@slc';
+          const upiAmt = Math.round(Number(app.upiAmount) || app.monthlyEmi);
+          const expDateStr = app.upiExpiryDate || '';
+          const todayStr = new Date().toISOString().split('T')[0];
+          const isExpired = (expDateStr && todayStr > expDateStr);
+          const upiUri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent('RNS FINANCE')}&am=${upiAmt}&cu=INR&tn=${encodeURIComponent(app.orderId)}`;
+          const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(upiUri)}`;
+          const pendingCount = (app.pendingUtrSubmissions || []).filter(u => u.status === 'Pending').length;
+
+          qrHtml = `
+            <div class="p-4 rounded-2xl border-2 ${isExpired ? 'border-rose-400 bg-rose-50/70' : 'border-purple-500 bg-purple-50/70'} dark:bg-slate-800 space-y-4">
+              <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div class="space-y-1.5 text-center sm:text-left">
+                  <span class="px-3 py-0.5 rounded-full font-extrabold text-[11px] ${isExpired ? 'bg-rose-600 text-white' : 'bg-purple-700 text-white'}">
+                    📲 RNS FINANCE — EMI UPI QR PAYMENT
+                  </span>
+                  <h5 class="text-sm font-extrabold text-slate-900 dark:text-white mt-1">UPI ID: <span class="font-mono text-purple-800 dark:text-purple-300">${escapeHtml(upiId)}</span></h5>
+                  <div>Payable Amount: <strong class="text-base text-emerald-700">₹${upiAmt}</strong> | Note: <strong class="font-mono text-indigo-700">${escapeHtml(app.orderId)}</strong> ${expDateStr ? `| Valid Until: <strong>${escapeHtml(expDateStr)}</strong>` : ''}</div>
+                  ${isExpired ? `
+                    <div class="text-rose-700 font-extrabold text-xs pt-1">❌ Payment Due Date (${escapeHtml(expDateStr)}) Has Passed — QR Code Disabled!</div>
+                  ` : `
+                    <div class="pt-1"><a href="${escapeHtml(upiUri)}" class="inline-block px-4 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 text-white font-extrabold shadow">⚡ Pay ₹${upiAmt} via UPI App</a></div>
+                  `}
+                </div>
+                <div class="shrink-0 bg-white p-2.5 rounded-xl border-2 border-slate-300 text-center">
+                  ${isExpired ? `
+                    <div class="w-36 h-36 flex flex-col items-center justify-center bg-rose-100 text-rose-800 rounded-lg p-3 font-extrabold text-center">
+                      <i class="fa-solid fa-ban text-2xl mb-1"></i><span>QR EXPIRED</span>
+                    </div>
+                  ` : `
+                    <img src="${qrImgUrl}" alt="UPI QR Code" class="w-36 h-36 mx-auto object-contain" />
+                    <span class="block text-[10px] font-bold text-slate-600 mt-1">Scan with Any UPI App</span>
+                  `}
+                </div>
+              </div>
+
+              <div class="bg-white dark:bg-slate-900 p-3.5 rounded-xl border-2 border-emerald-500 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="font-extrabold text-emerald-900 dark:text-emerald-300">📸 Paid via UPI QR? Submit UTR / Reference No. (Screenshot Optional):</span>
+                  ${pendingCount > 0 ? `<span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold text-[10.5px]">⏳ ${pendingCount} Pending Verification</span>` : ''}
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 items-center">
+                  <input type="text" id="custUtrNo_${escapeHtml(app.orderId)}" placeholder="UTR / Reference No. *" class="rounded-lg border px-3 py-1.5 font-mono font-bold">
+                  <input type="number" id="custUtrAmt_${escapeHtml(app.orderId)}" value="${upiAmt}" placeholder="Paid Amount (₹) *" class="rounded-lg border px-3 py-1.5 font-extrabold text-emerald-700">
+                  <div>
+                    <label class="block text-[9px] font-bold text-slate-500 mb-0.5">Screenshot (Optional):</label>
+                    <input type="file" accept="image/*" onchange="handleCustomerUtrScreenshot(event)" class="text-[10px] w-full">
+                  </div>
+                  <button type="button" onclick="submitCustomerUtrProof('${escapeHtml(app.orderId)}')" class="py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold shadow">
+                    ✅ Submit UTR
+                  </button>
+                </div>
+              </div>
+            </div>`;
+        } else if (!isRejected && app.status !== 'Loan Closed') {
+          qrHtml = `<div class="p-3 rounded-xl bg-amber-50 dark:bg-slate-800 border border-amber-400 text-amber-950 dark:text-amber-200 font-bold">⏳ आपका लोन अभी <strong>${escapeHtml(app.status)}</strong> स्टेज में है। लोन Approved / Loan Running में आने पर EMI पेमेंट QR कोड यहाँ एक्टिव हो जाएगा।</div>`;
+        }
+
+        container.innerHTML = `
+          <div class="bg-white card-bg rounded-2xl shadow-md border-2 ${isRejected ? 'border-rose-600' : 'border-indigo-300 dark:border-slate-700'} p-5 space-y-4 text-xs">
+            <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-3">
+              <div>
+                <span class="bg-slate-900 text-white px-3 py-1 rounded-lg font-extrabold">Registration No.: ${escapeHtml(app.orderId)}</span>
+                <span class="ml-2 px-2.5 py-0.5 rounded bg-indigo-50 text-indigo-800 font-bold text-[10.5px]">Quick Payment & Current Receipt View</span>
+                <h4 class="text-lg font-extrabold mt-1.5">${escapeHtml(app.name)} <span class="text-xs font-bold text-emerald-700">(${escapeHtml(app.loanType)})</span></h4>
+              </div>
+              <span class="px-3.5 py-1.5 rounded-full font-extrabold border ${statusBadgeColors[app.status] || 'bg-slate-100'}">${escapeHtml(app.status)}</span>
+            </div>
+
+            ${isRejected ? `
+              <div class="p-4 rounded-xl bg-rose-50 border-2 border-rose-600 text-rose-950 space-y-1.5">
+                <div class="font-extrabold text-rose-700">❌ Application Rejected — Sanctioned Amount: ₹0</div>
+                <p class="font-semibold">${REJECTION_STANDARD_MESSAGE}</p>
+              </div>
+            ` : `
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 dark:bg-slate-800 p-3.5 rounded-xl border">
+                <div><span class="text-slate-500 block">⏰ EMI Due Date</span><strong class="text-indigo-800 dark:text-indigo-300 text-xs">${escapeHtml(nextDueDate)}</strong></div>
+                <div><span class="text-slate-500 block">📅 Last Payment Date</span><strong class="text-emerald-700 text-xs">${escapeHtml(lastPayDate)}</strong></div>
+                <div><span class="text-slate-500 block">💰 Monthly EMI</span><strong class="text-slate-900 dark:text-white text-sm">${['Verification','Approved','Loan Running','Loan Closed'].includes(app.status) ? `₹${app.monthlyEmi}` : '—'}</strong></div>
+                <div><span class="text-slate-500 block">📊 Paid Installments</span><strong class="text-emerald-700 text-sm">${emis.length} / ${app.tenure}</strong></div>
+              </div>
+
+              ${qrHtml}
+
+              <!-- CURRENT / LATEST PAYMENT RECEIPT ONLY -->
+              <div class="space-y-2">
+                <h5 class="font-extrabold uppercase text-slate-600 dark:text-slate-300">🧾 Current / Latest EMI Payment Receipt</h5>
+                ${!latestEmi ? `
+                  <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border text-slate-500 font-semibold">अभी तक कोई मासिक किस्त जमा नहीं हुई है।</div>
+                ` : `
+                  <div class="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-slate-800 border-2 border-emerald-400 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <strong class="text-sm text-emerald-950 dark:text-emerald-300">${escapeHtml(latestEmi.month || (getOrdinalSuffix(latestEmiIdx + 1) + ' Installment'))} — ₹${latestEmi.amount}</strong>
+                      <div class="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
+                        📅 Date: <strong>${escapeHtml(latestEmi.date)}</strong> | Mode: <strong>${escapeHtml(latestEmi.mode || 'NACH')}</strong> | Txn/UTR: <span class="font-mono font-bold">${escapeHtml(latestEmi.txnId || '-')}</span>
+                      </div>
+                    </div>
+                    <button type="button" onclick="openEmiReceiptModal('${escapeHtml(app.orderId)}', ${latestEmiIdx})" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold shadow shrink-0">
+                      🧾 Download Current Receipt
+                    </button>
+                  </div>`}
+              </div>
+            `}
+
+            <!-- FULL ACCESS LOGIN PROMPT -->
+            <div class="p-3.5 rounded-xl bg-slate-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div class="text-[11px] font-semibold text-slate-200">
+                🔒 <strong>पूरी EMI हिस्ट्री, सभी रसीदें, Agreement Letter, Document Re-upload, e-KYC, NACH और NOC</strong> देखने के लिए अपने Customer Account में लॉगिन करें।
+              </div>
+              ${isOwnLoggedLoan ? `
+                <button type="button" onclick="openLoanInsideCustomerDashboard('${escapeHtml(app.orderId)}')" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold shrink-0 shadow">
+                  📂 Open Full Details in Dashboard →
+                </button>
+              ` : `
+                <button type="button" onclick="switchCustomerTab('new')" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold shrink-0 shadow">
+                  🔓 Login for Full Access →
+                </button>
+              `}
+            </div>
+          </div>`;
+      };
+
+      // ========================================================================
+      // 8. OVERRIDE switchCustomerTab & switchMainView (HOME SCREEN DEFAULT + CLEAN VIEWS)
+      // ========================================================================
+      const origSwitchCustomerTab = window.switchCustomerTab;
+      window.switchCustomerTab = function(tab) {
+        ensureCustomer6EDomReady();
+        rnsCurrentCustomerTab = tab;
+
+        // First switch to customer main view cleanly
+        origSwitchCustomerTab(tab === 'home' ? 'new' : tab);
+
+        const homeSec = document.getElementById('rnsHomeScreenSection');
+        const viewNew = document.getElementById('viewNewCustomer');
+        const viewTrack = document.getElementById('viewTrackCustomer');
+        const viewCibil = document.getElementById('viewCibilCheck');
+
+        if (tab === 'home') {
+          if (homeSec) homeSec.classList.remove('hidden');
+          if (viewNew) viewNew.classList.add('hidden');
+          if (viewTrack) viewTrack.classList.add('hidden');
+          if (viewCibil) viewCibil.classList.add('hidden');
+
+          // Reset all 3 tab buttons to clean vibrant unpressed state on Home Screen
+          const btnNew = document.getElementById('tabNewCustomer');
+          const btnTrack = document.getElementById('tabTrackCustomer');
+          const btnCibil = document.getElementById('tabCibilCheck');
+          if (btnNew) btnNew.className = 'tab-btn p-4 rounded-xl border-2 border-emerald-700 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-left flex items-center justify-between shadow';
+          if (btnTrack) btnTrack.className = 'tab-btn p-4 rounded-xl border-2 border-indigo-700 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-left flex items-center justify-between shadow';
+          if (btnCibil) btnCibil.className = 'tab-btn p-4 rounded-xl border-2 border-amber-600 bg-amber-500 hover:bg-amber-600 text-white font-bold text-left flex items-center justify-between shadow';
+          renderHomeBannerSliders();
+        } else {
+          if (homeSec) homeSec.classList.add('hidden');
+          if (tab === 'new') {
+            renderCustomerAuthOrDashboard();
+          }
+        }
+        updateTab1ButtonLabels();
+        syncFooterAndFeedbackVisibility();
+      };
+
+      const origSwitchMainView6E = window.switchMainView;
+      window.switchMainView = function(view) {
+        origSwitchMainView6E(view);
+        if (view === 'owner') {
+          setTimeout(() => {
+            if (typeof ensureOwner6ETabsInjected === 'function') ensureOwner6ETabsInjected();
+            if (typeof updateOwner6EBadges === 'function') updateOwner6EBadges();
+          }, 80);
+        }
+        syncFooterAndFeedbackVisibility();
+      };
+
+      const origToggleLanguage = window.toggleLanguage;
+      window.toggleLanguage = function() {
+        origToggleLanguage();
+        updateTab1ButtonLabels();
+      };
+
+      // ========================================================================
+      // 9. PROMO CODE BROADCAST LIST: AUTO-INCLUDES ALL REGISTERED CUSTOMER LEADS
+      // ========================================================================
+      window.sendPromoInviteToLead = function(accId, mode = 'wa') {
+        const db = getCloudData();
+        const acc = (db.customerAccounts || []).find(a => a.id === accId);
+        if (!acc) return;
+        const selCode = document.getElementById('broadcastPromoSelect') ? document.getElementById('broadcastPromoSelect').value : '';
+        const promoObj = (db.promos || []).find(p => p.code === selCode) || (db.promos || [])[0];
+        if (!promoObj) return alert('Please create an active Promo Code first!');
+
+        const discText = promoObj.type === 'PERCENT' ? `${promoObj.value}% OFF` : `Rs. ${promoObj.value} OFF`;
+        const rangeText = `Rs. ${promoObj.minLoan || 1000} to Rs. ${promoObj.maxLoan || 50000}`;
+        const siteUrl = window.location.href.split('?')[0];
+
+        const msg = `Dear ${acc.name}, 🎁\n\nThank you for registering with *RNS FINANCE*!\n\nApply for your Personal or Online Shopping Loan (${rangeText}) today and get an instant *${discText}* on your Processing Fee.\n\n🎟️ *Use Promo Code:* *${promoObj.code}*\n⏳ *Valid Until:* ${promoObj.expiryDate || 'Limited Time'}\n\nLogin and apply now:\n${siteUrl}\n\n— Team RNS FINANCE`;
+        dispatchWaOrSms(acc.mobile, msg, mode);
+      };
+
+      const origRenderPromoCodes = window.renderPromoCodes;
+      window.renderPromoCodes = function() {
+        origRenderPromoCodes();
+        const bList = document.getElementById('promoCustomerBroadcastList');
+        if (!bList) return;
+
+        const db = getCloudData();
+        const allApps = db.applications || [];
+        const allAccounts = db.customerAccounts || [];
+        const existingAppMobiles = new Set(allApps.map(a => String(a.mobile || '').replace(/\D/g, '').slice(-10)));
+
+        const leadOnlyAccounts = allAccounts.filter(acc => {
+          const m = String(acc.mobile || '').replace(/\D/g, '').slice(-10);
+          return m && !existingAppMobiles.has(m);
+        });
+
+        if (allApps.length === 0 && leadOnlyAccounts.length === 0) return;
+
+        let serial = 1;
+        const appRows = allApps.map(a => `
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <span class="font-extrabold text-slate-500 mr-1">#${serial++}.</span>
+              <span class="bg-slate-900 text-white font-bold px-2 py-0.5 rounded text-[10px]">Reg No.: ${escapeHtml(a.orderId)}</span>
+              <strong class="ml-1">${escapeHtml(a.name)}</strong>
+              <span class="text-emerald-700 font-bold ml-1">(+91 ${escapeHtml(a.mobile)})</span>
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-white border ml-1">${escapeHtml(a.status)} — ₹${a.status === 'Rejected' ? 0 : a.amount}</span>
+            </div>
+            <div class="flex gap-1.5 shrink-0">
+              <button type="button" onclick="sendPromoInviteToCustomer('${escapeHtml(a.orderId)}', 'wa')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] shadow flex items-center gap-1"><i class="fa-brands fa-whatsapp"></i> WhatsApp Promo</button>
+              <button type="button" onclick="sendPromoInviteToCustomer('${escapeHtml(a.orderId)}', 'sms')" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-[11px] shadow flex items-center gap-1"><i class="fa-solid fa-comment-sms"></i> Send SMS</button>
+            </div>
+          </div>`).join('');
+
+        const leadRows = leadOnlyAccounts.map(acc => `
+          <div class="p-2.5 rounded-xl bg-amber-50/70 dark:bg-slate-800 border border-amber-400 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <span class="font-extrabold text-amber-800 mr-1">#${serial++}.</span>
+              <span class="bg-amber-600 text-white font-extrabold px-2 py-0.5 rounded text-[10px]">🆕 Registered Lead (No Loan Yet)</span>
+              <strong class="ml-1">${escapeHtml(acc.name)}</strong>
+              <span class="text-emerald-700 font-bold ml-1">(+91 ${escapeHtml(acc.mobile)})</span>
+              <span class="text-slate-500 text-[10.5px] ml-1">${escapeHtml(acc.email)}</span>
+            </div>
+            <div class="flex gap-1.5 shrink-0">
+              <button type="button" onclick="sendPromoInviteToLead('${escapeHtml(acc.id)}', 'wa')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] shadow flex items-center gap-1"><i class="fa-brands fa-whatsapp"></i> WhatsApp Offer</button>
+              <button type="button" onclick="sendPromoInviteToLead('${escapeHtml(acc.id)}', 'sms')" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-[11px] shadow flex items-center gap-1"><i class="fa-solid fa-comment-sms"></i> Send SMS</button>
+            </div>
+          </div>`).join('');
+
+        bList.innerHTML = leadRows + appRows;
+      };
+
+      // ========================================================================
+      // 10. INVESTOR WITHDRAW REQUEST (CASH / UPI / BANK) + OWNER EDIT & 2-STEP APPROVAL + 24H NOTICE
+      // ========================================================================
+      window.toggleInvestorWithdrawModeFields = function() {
+        const mode = document.getElementById('invWdrMode') ? document.getElementById('invWdrMode').value : 'Cash';
+        const upiBox = document.getElementById('invWdrUpiBox');
+        const bankBox = document.getElementById('invWdrBankBox');
+        if (upiBox) upiBox.classList.toggle('hidden', mode !== 'UPI');
+        if (bankBox) bankBox.classList.toggle('hidden', mode !== 'Bank Transfer');
+      };
+
+      window.submitInvestorWithdrawRequest = function(invId) {
+        const db = getCloudData();
+        const inv = (db.investors || []).find(x => x.id === invId);
+        if (!inv) return alert('Investor record not found!');
+
+        const txs = inv.transactions || [];
+        const totalCr = txs.filter(t => (t.type || 'CREDIT') !== 'DEBIT').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+        const totalDr = txs.filter(t => t.type === 'DEBIT').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+        const netBal = totalCr - totalDr;
+
+        const hasActive = (db.investorWithdrawRequests || []).some(w =>
+          w.investorId === invId && ['Pending', 'Awaiting Investor Approval'].includes(w.status)
+        );
+        if (hasActive) return alert('⏳ आपकी एक Withdraw रिक्वेस्ट पहले से प्रक्रिया में है। कृपया उसके पूरा होने की प्रतीक्षा करें।');
+
+        const amt = Math.round(parseFloat(document.getElementById('invWdrAmount').value) || 0);
+        const mode = document.getElementById('invWdrMode').value || 'Cash';
+        const upiId = document.getElementById('invWdrUpiId') ? document.getElementById('invWdrUpiId').value.trim() : '';
+        const bankHolder = document.getElementById('invWdrBankHolder') ? document.getElementById('invWdrBankHolder').value.trim() : '';
+        const bankAccNo = document.getElementById('invWdrBankAccNo') ? document.getElementById('invWdrBankAccNo').value.trim() : '';
+        const bankIfsc = document.getElementById('invWdrBankIfsc') ? document.getElementById('invWdrBankIfsc').value.trim().toUpperCase() : '';
+        const note = document.getElementById('invWdrNote') ? document.getElementById('invWdrNote').value.trim() : '';
+
+        if (amt <= 0) return alert('❌ कृपया सही Withdraw Amount (₹) दर्ज करें।');
+        if (amt > netBal) return alert(`❌ आप अपने उपलब्ध Net Balance (₹${netBal}) से अधिक राशि की रिक्वेस्ट नहीं भेज सकते!`);
+        if (mode === 'UPI' && (!upiId || !upiId.includes('@'))) return alert('❌ कृपया अपनी सही UPI ID दर्ज करें (जैसे name@ybl)।');
+        if (mode === 'Bank Transfer' && (!bankHolder || bankAccNo.length < 6 || bankIfsc.length < 6)) {
+          return alert('❌ Bank Transfer के लिए Account Holder Name, Bank Account Number और IFSC Code भरना अनिवार्य है!');
+        }
+
+        const newReq = {
+          id: 'WDR' + Math.floor(10000 + Math.random() * 90000),
+          investorId: inv.id,
+          investorRegCode: inv.regCode || inv.id,
+          investorName: inv.name,
+          investorMobile: inv.mobile,
+          requestedAmount: amt,
+          approvedAmount: amt,
+          mode,
+          upiId: mode === 'UPI' ? upiId : '',
+          bankHolder: mode === 'Bank Transfer' ? bankHolder : '',
+          bankAccNo: mode === 'Bank Transfer' ? bankAccNo : '',
+          bankIfsc: mode === 'Bank Transfer' ? bankIfsc : '',
+          note,
+          status: 'Pending',
+          ownerNote: '',
+          createdAt: new Date().toLocaleString('hi-IN'),
+          updatedAt: Date.now()
+        };
+
+        db.investorWithdrawRequests.unshift(newReq);
+        saveCloudData(db, `💸 Withdraw Request ₹${amt} Sent to Owner Portal!`);
+        alert(`✅ आपकी ₹${amt} की Withdraw Request सफलतापूर्वक Owner Portal पर भेज दी गई है!`);
+        refreshCurrentInvestorTrackingCard();
+      };
+
+      // Investor clicks Agree & Approve (or Decline) on Revised Withdrawal Amount
+      window.respondInvestorRevisedWithdraw = function(wId, agree) {
+        const db = getCloudData();
+        const req = (db.investorWithdrawRequests || []).find(w => w.id === wId);
+        if (!req) return alert('Withdraw request not found!');
+        const inv = (db.investors || []).find(x => x.id === req.investorId);
+        if (!inv) return alert('Investor record not found!');
+
+        if (!agree) {
+          if (!confirm('क्या आप इस संशोधित Withdraw राशि को Decline (रद्द) करना चाहते हैं?')) return;
+          req.status = 'Declined by Investor';
+          req.updatedAt = Date.now();
+          saveCloudData(db, '✕ Revised Withdrawal Declined by Investor.');
+          refreshCurrentInvestorTrackingCard();
+          return;
+        }
+
+        const txs = inv.transactions || [];
+        const totalCr = txs.filter(t => (t.type || 'CREDIT') !== 'DEBIT').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+        const totalDr = txs.filter(t => t.type === 'DEBIT').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+        const netBal = totalCr - totalDr;
+        const finalAmt = Math.round(Number(req.approvedAmount) || 0);
+        if (finalAmt <= 0 || finalAmt > netBal) {
+          return alert(`❌ Approved amount ₹${finalAmt} exceeds current balance ₹${netBal}.`);
+        }
+
+        if (!inv.transactions) inv.transactions = [];
+        const payoutDetail = req.mode === 'Bank Transfer'
+          ? `Bank: ${req.bankHolder}, A/C: ${req.bankAccNo}, IFSC: ${req.bankIfsc}`
+          : (req.mode === 'UPI' ? `UPI: ${req.upiId}` : 'Cash');
+
+        inv.transactions.push({
+          type: 'DEBIT',
+          amount: finalAmt,
+          date: new Date().toISOString().split('T')[0],
+          mode: req.mode === 'UPI' ? 'Online / UPI' : req.mode,
+          note: `Investor Withdrawal Approved (Ref: ${req.id} | ${payoutDetail})`
+        });
+        req.status = 'Approved & Debited';
+        req.confirmedAt = new Date().toLocaleString('hi-IN');
+        req.updatedAt = Date.now();
+        saveCloudData(db, `✅ Withdrawal ₹${finalAmt} Confirmed & Debited!`);
+        alert(`✅ ₹${finalAmt} का विड्रॉल कन्फर्म हो गया है! स्वीकृत राशि अगले 24 घंटे के अंदर आपके चुने हुए खाते/माध्यम में ट्रांसफर कर दी जाएगी।`);
+        refreshCurrentInvestorTrackingCard();
+      };
+
+      function refreshCurrentInvestorTrackingCard() {
+        const regEl = document.getElementById('invTrackRegInput');
+        const letEl = document.getElementById('invTrackLetterInput');
+        if (regEl && letEl && regEl.value.trim() && letEl.value.trim()) {
+          searchInvestorTrackingLedger();
+        }
+      }
+
+      // Hook Investor Tracking Search to append Withdraw Section cleanly
+      const origSearchInvestor = window.searchInvestorTrackingLedger;
+      window.searchInvestorTrackingLedger = async function() {
+        await origSearchInvestor();
+        const regInput = document.getElementById('invTrackRegInput').value.trim().toUpperCase();
+        const letterInput = document.getElementById('invTrackLetterInput').value.trim().toUpperCase();
+        rnsActiveInvestorTrack = { reg: regInput, letter: letterInput };
+
+        const db = getCloudData();
+        const found = (db.investors || []).find(inv => {
+          const code = (inv.regCode || inv.id || '').toUpperCase();
+          const firstChar = (inv.name || '').trim().charAt(0).toUpperCase();
+          return code === regInput && firstChar === letterInput.charAt(0);
+        });
+        const container = document.getElementById('trackingResultContainer');
+        if (!found || !container || !container.firstElementChild) return;
+
+        const txs = found.transactions || [];
+        const totalCr = txs.filter(t => (t.type || 'CREDIT') !== 'DEBIT').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+        const totalDr = txs.filter(t => t.type === 'DEBIT').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+        const netBal = totalCr - totalDr;
+
+        const invReqs = (db.investorWithdrawRequests || []).filter(w => w.investorId === found.id);
+        const activeReq = invReqs.find(w => ['Pending', 'Awaiting Investor Approval'].includes(w.status));
+        const lastConfirmed = invReqs.find(w => w.status === 'Approved & Debited');
+
+        let statusHtml = '';
+        if (activeReq && activeReq.status === 'Pending') {
+          statusHtml = `
+            <div class="p-3.5 rounded-xl bg-amber-50 dark:bg-slate-800 border-2 border-amber-500 text-amber-950 dark:text-amber-200 space-y-1">
+              <div class="font-extrabold">⏳ Withdrawal Request Under Review (Ref: ${escapeHtml(activeReq.id)})</div>
+              <div>Requested Amount: <strong class="text-sm">₹${activeReq.requestedAmount}</strong> via <strong>${escapeHtml(activeReq.mode)}</strong> (${escapeHtml(activeReq.createdAt)})</div>
+              <div class="text-[11px] font-semibold">कृपया प्रतीक्षा करें—एडमिन द्वारा स्वीकृति मिलते ही यहाँ अपडेट दिख जाएगा।</div>
+            </div>`;
+        } else if (activeReq && activeReq.status === 'Awaiting Investor Approval') {
+          statusHtml = `
+            <div class="p-4 rounded-xl bg-indigo-50 dark:bg-slate-800 border-2 border-indigo-600 text-indigo-950 dark:text-indigo-100 space-y-2.5 shadow">
+              <div class="font-extrabold text-sm text-indigo-800 dark:text-indigo-300">🔔 Revised Withdrawal Amount — Your Approval Required!</div>
+              <p class="font-bold leading-relaxed">
+                You requested to withdraw <strong>₹${activeReq.requestedAmount}</strong>, but currently <strong class="text-base text-emerald-700 underline">₹${activeReq.approvedAmount}</strong> is approved for withdrawal. If you agree, click Approve below to confirm your withdrawal.
+              </p>
+              ${activeReq.ownerNote ? `<div class="text-[11px] bg-white dark:bg-slate-900 p-2 rounded border">📌 Admin Note: ${escapeHtml(activeReq.ownerNote)}</div>` : ''}
+              <div class="flex flex-wrap gap-2 pt-1">
+                <button type="button" onclick="respondInvestorRevisedWithdraw('${escapeHtml(activeReq.id)}', true)" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold shadow">
+                  ✅ Agree & Approve Withdraw (₹${activeReq.approvedAmount})
+                </button>
+                <button type="button" onclick="respondInvestorRevisedWithdraw('${escapeHtml(activeReq.id)}', false)" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold shadow">
+                  ✕ Decline
+                </button>
+              </div>
+            </div>`;
+        }
+
+        let confirmed24hHtml = '';
+        if (lastConfirmed) {
+          const modeInfo = lastConfirmed.mode === 'Bank Transfer'
+            ? `Bank A/C: ${lastConfirmed.bankAccNo} (${lastConfirmed.bankIfsc})`
+            : (lastConfirmed.mode === 'UPI' ? `UPI: ${lastConfirmed.upiId}` : 'Cash');
+          confirmed24hHtml = `
+            <div class="p-3.5 rounded-xl bg-emerald-50 dark:bg-slate-800 border-2 border-emerald-600 text-emerald-950 dark:text-emerald-200 space-y-1">
+              <div class="font-extrabold text-emerald-800 dark:text-emerald-400">✅ Latest Confirmed Withdrawal: ₹${lastConfirmed.approvedAmount} (Ref: ${escapeHtml(lastConfirmed.id)})</div>
+              <div class="text-[11px] font-bold">⏳ <strong>Payout Transfer Time (24 Hours):</strong> Your withdrawal of <strong>₹${lastConfirmed.approvedAmount}</strong> (${escapeHtml(modeInfo)}) has been confirmed. Standard transfer time is <strong>up to 24 hours</strong> — the amount will be credited to your account within <strong>24 hours</strong>.</div>
+            </div>`;
+        }
+
+        const withdrawBox = document.createElement('div');
+        withdrawBox.className = 'pt-4 border-t-2 border-amber-300 space-y-3';
+        withdrawBox.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h5 class="font-extrabold text-sm text-amber-950 dark:text-amber-300">💸 Capital Withdrawal Request & Payout Status</h5>
+            ${(!activeReq && netBal > 0) ? `
+              <button type="button" onclick="document.getElementById('invWithdrawFormBox').classList.toggle('hidden')" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold shadow">
+                💸 Request Withdraw
+              </button>` : ''}
+          </div>
+
+          ${statusHtml}
+          ${confirmed24hHtml}
+
+          ${(!activeReq && netBal > 0) ? `
+            <div id="invWithdrawFormBox" class="hidden p-4 rounded-xl bg-slate-50 dark:bg-slate-800 border-2 border-rose-400 space-y-3">
+              <div class="font-extrabold text-rose-800 dark:text-rose-300">💸 Submit Withdrawal Request (Available Balance: ₹${netBal.toLocaleString('en-IN')})</div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label class="block font-bold mb-1">1. Withdraw Amount (₹) *</label>
+                  <input type="number" id="invWdrAmount" max="${netBal}" min="1" placeholder="Max ₹${netBal}" class="w-full rounded-lg border px-3 py-2 font-extrabold text-rose-700 bg-white">
+                </div>
+                <div>
+                  <label class="block font-bold mb-1">2. Payment Mode *</label>
+                  <select id="invWdrMode" onchange="toggleInvestorWithdrawModeFields()" class="w-full rounded-lg border px-3 py-2 font-extrabold bg-white">
+                    <option value="Cash">💵 Cash</option>
+                    <option value="UPI">📲 UPI</option>
+                    <option value="Bank Transfer">🏦 Bank Transfer</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block font-bold mb-1">3. Note / Remark (Optional)</label>
+                  <input type="text" id="invWdrNote" placeholder="Optional note..." class="w-full rounded-lg border px-3 py-2 bg-white">
+                </div>
+              </div>
+
+              <!-- UPI FIELD -->
+              <div id="invWdrUpiBox" class="hidden p-3 rounded-xl bg-purple-50 dark:bg-slate-900 border border-purple-300">
+                <label class="block font-extrabold text-purple-900 dark:text-purple-300 mb-1">📲 Enter Your UPI ID *</label>
+                <input type="text" id="invWdrUpiId" placeholder="e.g. yourname@ybl / 9876543210@paytm" class="w-full rounded-lg border px-3 py-2 font-mono font-bold bg-white">
+              </div>
+
+              <!-- BANK TRANSFER FIELDS -->
+              <div id="invWdrBankBox" class="hidden p-3 rounded-xl bg-indigo-50 dark:bg-slate-900 border border-indigo-300 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label class="block font-extrabold text-indigo-900 dark:text-indigo-300 mb-1">👤 Account Holder Name *</label>
+                  <input type="text" id="invWdrBankHolder" value="${escapeHtml(found.name)}" placeholder="Account Holder Name" class="w-full rounded-lg border px-3 py-2 font-bold bg-white">
+                </div>
+                <div>
+                  <label class="block font-extrabold text-indigo-900 dark:text-indigo-300 mb-1">🏦 Bank Account Number *</label>
+                  <input type="text" id="invWdrBankAccNo" placeholder="Enter Account Number" class="w-full rounded-lg border px-3 py-2 font-mono font-bold bg-white">
+                </div>
+                <div>
+                  <label class="block font-extrabold text-indigo-900 dark:text-indigo-300 mb-1">🔢 IFSC Code *</label>
+                  <input type="text" id="invWdrBankIfsc" placeholder="e.g. SBIN0001234" class="w-full rounded-lg border px-3 py-2 uppercase font-mono font-bold bg-white">
+                </div>
+              </div>
+
+              <div class="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                ⏳ <strong>Note:</strong> Approval के बाद आपका विड्रॉल अमाउंट अगले <strong>24 घंटे</strong> के अंदर आपके चुने हुए माध्यम में ट्रांसफर कर दिया जाएगा।
+              </div>
+
+              <button type="button" onclick="submitInvestorWithdrawRequest('${escapeHtml(found.id)}')" class="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold shadow">
+                📤 Submit Withdraw Request to Owner Portal
+              </button>
+            </div>` : ''}
+        `;
+
+        container.firstElementChild.appendChild(withdrawBox);
+      };
+
+      // ========================================================================
+      // 11. OWNER PORTAL: INVESTOR WITHDRAWAL QUEUE (EDIT AMOUNT + 2-STEP APPROVAL + WA/SMS)
+      // ========================================================================
+      window.processOwnerInvestorWithdraw = function(wId) {
+        const db = getCloudData();
+        const req = (db.investorWithdrawRequests || []).find(w => w.id === wId);
+        if (!req) return alert('Withdraw request not found!');
+        const inv = (db.investors || []).find(x => x.id === req.investorId);
+        if (!inv) return alert('Investor record not found!');
+
+        const amtEl = document.getElementById('ownerWdrAmt_' + wId);
+        const noteEl = document.getElementById('ownerWdrNote_' + wId);
+        const editedAmt = Math.round(parseFloat(amtEl ? amtEl.value : req.requestedAmount) || 0);
+        const ownerNote = noteEl ? noteEl.value.trim() : '';
+
+        const txs = inv.transactions || [];
+        const totalCr = txs.filter(t => (t.type || 'CREDIT') !== 'DEBIT').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+        const totalDr = txs.filter(t => t.type === 'DEBIT').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+        const netBal = totalCr - totalDr;
+
+        if (editedAmt <= 0 || editedAmt > netBal) {
+          return alert(`❌ Invalid Amount! Must be between ₹1 and Investor Net Balance (₹${netBal}).`);
+        }
+
+        req.approvedAmount = editedAmt;
+        req.ownerNote = ownerNote;
+        req.updatedAt = Date.now();
+
+        if (editedAmt !== Number(req.requestedAmount)) {
+          // Owner edited the amount -> Send for Investor's Agreement & Approval!
+          req.status = 'Awaiting Investor Approval';
+          saveCloudData(db, `📩 Revised Amount ₹${editedAmt} Sent to ${inv.name} for Approval!`);
+          alert(`📩 Amount Edited (Requested ₹${req.requestedAmount} → Approved ₹${editedAmt})!\nयह रिक्वेस्ट अब इन्वेस्टर के Tracking पोर्टल पर कन्फर्मेशन के लिए भेज दी गई है। जैसे ही वे "Agree & Approve" दबाएँगे, राशि ऑटो-डेबिट हो जाएगी।`);
+        } else {
+          // Unchanged full requested amount -> Approve & Auto-Debit immediately!
+          if (!inv.transactions) inv.transactions = [];
+          const payoutDetail = req.mode === 'Bank Transfer'
+            ? `Bank: ${req.bankHolder}, A/C: ${req.bankAccNo}, IFSC: ${req.bankIfsc}`
+            : (req.mode === 'UPI' ? `UPI: ${req.upiId}` : 'Cash');
+
+          inv.transactions.push({
+            type: 'DEBIT',
+            amount: editedAmt,
+            date: new Date().toISOString().split('T')[0],
+            mode: req.mode === 'UPI' ? 'Online / UPI' : req.mode,
+            note: `Investor Withdrawal Approved (Ref: ${req.id} | ${payoutDetail})`
+          });
+          req.status = 'Approved & Debited';
+          req.confirmedAt = new Date().toLocaleString('hi-IN');
+          saveCloudData(db, `✅ Withdrawal ₹${editedAmt} Approved & Auto-Debited from ${inv.name}!`);
+        }
+        renderInvestorsSection();
+      };
+
+      window.rejectOwnerInvestorWithdraw = function(wId) {
+        if (!confirm('Reject this investor withdrawal request?')) return;
+        const db = getCloudData();
+        const req = (db.investorWithdrawRequests || []).find(w => w.id === wId);
+        if (!req) return;
+        req.status = 'Rejected by Owner';
+        req.updatedAt = Date.now();
+        saveCloudData(db, '✕ Investor Withdrawal Request Rejected.');
+        renderInvestorsSection();
+      };
+
+      window.deleteOwnerInvestorWithdraw = function(wId) {
+        if (!confirm('Remove this withdrawal record from queue?')) return;
+        const db = getCloudData();
+        if (!db.deletedWithdrawIds.includes(wId)) db.deletedWithdrawIds.push(wId);
+        db.investorWithdrawRequests = (db.investorWithdrawRequests || []).filter(w => w.id !== wId);
+        saveCloudData(db, '🗑️ Withdrawal record removed.');
+        renderInvestorsSection();
+      };
+
+      window.sendInvestorWithdrawNotification = function(wId, mode = 'wa') {
+        const db = getCloudData();
+        const req = (db.investorWithdrawRequests || []).find(w => w.id === wId);
+        if (!req) return;
+        const siteUrl = window.location.href.split('?')[0];
+        let msg = '';
+        if (req.status === 'Awaiting Investor Approval') {
+          msg = `Dear ${req.investorName},\n\nRegarding your *RNS FINANCE* Investor Withdrawal Request (*${req.id}*):\n\n• You requested to withdraw: *Rs. ${req.requestedAmount}*\n• Currently approved amount: *Rs. ${req.approvedAmount}*\n\nIf you agree, please open Investor Tracking on our portal and tap *Agree & Approve Withdraw* to confirm:\n${siteUrl}\n\n— Team RNS FINANCE`;
+        } else if (req.status === 'Approved & Debited') {
+          msg = `Dear ${req.investorName},\n\n✅ Your *RNS FINANCE* Withdrawal Request (*${req.id}*) of *Rs. ${req.approvedAmount}* via *${req.mode}* has been *APPROVED & CONFIRMED*.\n\n⏳ *Transfer Time:* Your amount will be transferred to your selected account/mode within *24 hours*.\n\n— Team RNS FINANCE`;
+        } else {
+          msg = `Dear ${req.investorName},\n\nUpdate on your RNS FINANCE Withdrawal Request (*${req.id}* — Rs. ${req.requestedAmount}): Current Status is *${req.status}*.\n\n— Team RNS FINANCE`;
+        }
+        dispatchWaOrSms(req.investorMobile, msg, mode);
+      };
+
+      const origRenderInvestors = window.renderInvestorsSection;
+      window.renderInvestorsSection = function() {
+        origRenderInvestors();
+        if (typeof updateOwner6EBadges === 'function') updateOwner6EBadges();
+
+        const invSec = document.getElementById('ownerViewInvestor');
+        if (!invSec) return;
+        let qBox = document.getElementById('ownerInvestorWithdrawQueueBox');
+        if (!qBox) {
+          qBox = document.createElement('div');
+          qBox.id = 'ownerInvestorWithdrawQueueBox';
+          qBox.className = 'bg-rose-50/80 dark:bg-slate-800 rounded-2xl p-5 border-2 border-rose-500 space-y-3';
+          invSec.insertBefore(qBox, invSec.firstChild);
+        }
+
+        const db = getCloudData();
+        const reqs = db.investorWithdrawRequests || [];
+        const pendingCnt = reqs.filter(w => ['Pending', 'Awaiting Investor Approval'].includes(w.status)).length;
+
+        qBox.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-rose-300 pb-2">
+            <div>
+              <h3 class="text-sm font-extrabold text-rose-950 dark:text-rose-300">💸 Investor Withdrawal Requests Queue (Edit Amount -> Auto-Send for Investor Agreement)</h3>
+              <p class="text-[11px] text-slate-600 dark:text-slate-300">Keep amount same to Approve & Auto-Debit instantly, OR edit amount to send revised offer for Investor approval.</p>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-rose-700 text-white font-extrabold text-[11px]">${pendingCnt} Active / ${reqs.length} Total</span>
+          </div>
+
+          ${reqs.length === 0 ? `
+            <div class="p-3 rounded-xl bg-white dark:bg-slate-900 border text-center text-slate-400 font-semibold">No investor withdrawal requests yet.</div>
+          ` : `
+            <div class="space-y-2.5">
+              ${reqs.map(w => {
+                const isPend = w.status === 'Pending';
+                const isAwait = w.status === 'Awaiting Investor Approval';
+                const isDone = w.status === 'Approved & Debited';
+                const payoutHtml = w.mode === 'Bank Transfer'
+                  ? `<div class="text-[11px] font-mono bg-indigo-50 dark:bg-slate-800 p-1.5 rounded border border-indigo-200 text-indigo-950 dark:text-indigo-200">🏦 Bank Transfer — Name: <strong>${escapeHtml(w.bankHolder)}</strong> | A/C: <strong>${escapeHtml(w.bankAccNo)}</strong> | IFSC: <strong>${escapeHtml(w.bankIfsc)}</strong></div>`
+                  : (w.mode === 'UPI'
+                    ? `<div class="text-[11px] font-mono bg-purple-50 dark:bg-slate-800 p-1.5 rounded border border-purple-200 text-purple-950 dark:text-purple-200">📲 UPI Transfer — UPI ID: <strong>${escapeHtml(w.upiId)}</strong></div>`
+                    : `<div class="text-[11px] font-bold text-emerald-800">💵 Mode: Cash</div>`);
+
+                return `
+                  <div class="p-3.5 rounded-xl bg-white dark:bg-slate-900 border-2 ${isDone ? 'border-emerald-500' : (isAwait ? 'border-indigo-500' : 'border-rose-400')} space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="px-2 py-0.5 rounded bg-slate-900 text-white font-mono font-extrabold text-[10px]">${escapeHtml(w.id)}</span>
+                        <strong class="text-sm">${escapeHtml(w.investorName)}</strong>
+                        <span class="text-slate-500 font-mono text-[11px]">(${escapeHtml(w.investorRegCode)} | +91 ${escapeHtml(w.investorMobile)})</span>
+                        <span class="px-2.5 py-0.5 rounded-full font-extrabold text-[10px] ${isDone ? 'bg-emerald-600 text-white' : (isAwait ? 'bg-indigo-600 text-white' : (isPend ? 'bg-amber-500 text-white' : 'bg-rose-600 text-white'))}">${escapeHtml(w.status)}</span>
+                      </div>
+                      <span class="text-[10.5px] text-slate-400">🕒 ${escapeHtml(w.createdAt)}</span>
+                    </div>
+
+                    <div class="flex flex-wrap gap-3 text-xs font-bold">
+                      <span>Requested: <strong class="text-rose-700 text-sm">₹${w.requestedAmount}</strong></span>
+                      ${w.approvedAmount !== w.requestedAmount ? `<span>Edited / Offered: <strong class="text-emerald-700 text-sm">₹${w.approvedAmount}</strong></span>` : ''}
+                      ${w.note ? `<span class="text-slate-500 font-normal">Note: "${escapeHtml(w.note)}"</span>` : ''}
+                    </div>
+
+                    ${payoutHtml}
+
+                    ${isPend ? `
+                      <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1.5 border-t items-center">
+                        <div class="sm:col-span-3">
+                          <label class="block text-[10px] font-bold mb-0.5">Edit / Approve Amount (₹):</label>
+                          <input type="number" id="ownerWdrAmt_${escapeHtml(w.id)}" value="${w.requestedAmount}" class="w-full rounded-lg border-2 border-emerald-500 px-2.5 py-1.5 font-extrabold text-emerald-700">
+                        </div>
+                        <div class="sm:col-span-4">
+                          <label class="block text-[10px] font-bold mb-0.5">Optional Note for Investor:</label>
+                          <input type="text" id="ownerWdrNote_${escapeHtml(w.id)}" placeholder="Reason if editing amount..." class="w-full rounded-lg border px-2.5 py-1.5">
+                        </div>
+                        <div class="sm:col-span-5 flex flex-wrap gap-1.5 items-end pt-3 sm:pt-0">
+                          <button type="button" onclick="processOwnerInvestorWithdraw('${escapeHtml(w.id)}')" class="flex-grow py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-[11px] shadow">
+                            ✔ Approve / Send Revised
+                          </button>
+                          <button type="button" onclick="rejectOwnerInvestorWithdraw('${escapeHtml(w.id)}')" class="py-2 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px]">
+                            ✕ Reject
+                          </button>
+                        </div>
+                      </div>
+                    ` : `
+                      <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t">
+                        <div class="flex flex-wrap gap-1.5">
+                          <button type="button" onclick="sendInvestorWithdrawNotification('${escapeHtml(w.id)}', 'wa')" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]"><i class="fa-brands fa-whatsapp"></i> WhatsApp Update</button>
+                          <button type="button" onclick="sendInvestorWithdrawNotification('${escapeHtml(w.id)}', 'sms')" class="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px]"><i class="fa-solid fa-comment-sms"></i> SMS Update</button>
+                        </div>
+                        <button type="button" onclick="deleteOwnerInvestorWithdraw('${escapeHtml(w.id)}')" class="px-2.5 py-1 rounded-lg bg-slate-200 hover:bg-rose-600 hover:text-white text-slate-700 font-bold text-[10.5px]">🗑️ Remove</button>
+                      </div>
+                    `}
+                  </div>`;
+              }).join('')}
+            </div>`}
+        `;
+      };
+
+      // ========================================================================
+      // 12. INITIAL BOOT SEQUENCE (DEFAULT HOME SCREEN + 10s SLIDER + SESSION RESTORE)
+      // ========================================================================
+      window.addEventListener('DOMContentLoaded', () => {
+        setTimeout(() => {
+          ensureCustomer6EDomReady();
+          updateTab1ButtonLabels();
+          const loggedAcc = getLoggedInCustomerAccount();
+          if (loggedAcc) {
+            switchCustomerTab('new');
+          } else {
+            switchCustomerTab('home');
+          }
+          renderHomeBannerSliders();
+          restartBannerAutoTimer();
+        }, 160);
+      });
+    })();
+  </script>
+<!-- END OF PART 6E-2 -->
 </body>
 </html>
 <!-- END OF PART 6B -->
