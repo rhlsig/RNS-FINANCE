@@ -12471,6 +12471,1117 @@
     })();
   </script>
 <!-- END OF PART 6E-2 -->
+  <!-- START OF PART 6F-1 (HEADER/LOGO + HERO BADGES + CENTERED FULL-IMAGE 10s SLIDER + BACK BUTTONS + BOTTOM-LOCKED FEEDBACK + 2-HOUR TRANSFER TIME) -->
+  <script>
+    (function installRnsPart6F1() {
+      if (window._RNS_PART6F1_INSTALLED) return;
+      window._RNS_PART6F1_INSTALLED = true;
+
+      // ========================================================================
+      // 1. HEADER HEIGHT, CRISP 56px LOGO & PROFESSIONAL EXTRA-BOLD 'RNS FINANCE'
+      // ========================================================================
+      function upgradeHeaderAndHeroUi() {
+        const header = document.getElementById('mainTopHeader');
+        if (header) {
+          const inner = header.firstElementChild;
+          if (inner) {
+            inner.classList.remove('py-3');
+            inner.classList.add('py-4', 'sm:py-5');
+          }
+          const brandH1 = header.querySelector('h1');
+          if (brandH1) {
+            brandH1.className = 'text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white cursor-pointer';
+          }
+        }
+
+        const hero = document.getElementById('customerHeroBanner');
+        if (hero) {
+          hero.classList.remove('p-5');
+          hero.classList.add('p-6', 'sm:p-8');
+
+          const heroSub = document.getElementById('txtHeroSub');
+          if (heroSub && !document.getElementById('rnsHeroFeatureBadges')) {
+            const badgesDiv = document.createElement('div');
+            badgesDiv.id = 'rnsHeroFeatureBadges';
+            badgesDiv.className = 'flex flex-wrap gap-2 mt-3.5 text-[11px] font-extrabold';
+            badgesDiv.innerHTML = `
+              <span class="px-3 py-1 rounded-lg bg-white/10 border border-emerald-400/40 text-emerald-200">💰 ₹1,000 – ₹50,000 लोन</span>
+              <span class="px-3 py-1 rounded-lg bg-white/10 border border-amber-400/40 text-amber-200">⚡ 2 घंटे में बैंक ट्रांसफर</span>
+              <span class="px-3 py-1 rounded-lg bg-white/10 border border-sky-400/40 text-sky-200">📅 1 – 24 माह आसान EMI</span>
+              <span class="px-3 py-1 rounded-lg bg-white/10 border border-purple-400/40 text-purple-200">📄 पेपरलेस e-KYC / NACH</span>
+            `;
+            heroSub.insertAdjacentElement('afterend', badgesDiv);
+          }
+        }
+      }
+
+      // Override Logo Applier so Logo stays crisp 56px (w-14 h-14) on load and after upload
+      window.applySiteBrandingLogo = function() {
+        const header = document.getElementById('mainTopHeader');
+        if (!header) return;
+        let logoBox = document.getElementById('rnsHeaderBrandLogoBox');
+        if (!logoBox) {
+          logoBox = header.querySelector('div.w-11.h-11, div.w-14.h-14');
+          if (logoBox) logoBox.id = 'rnsHeaderBrandLogoBox';
+        }
+        if (!logoBox) return;
+
+        const db = getCloudData();
+        const logoUrl = (db.siteBranding && db.siteBranding.logoUrl) ? db.siteBranding.logoUrl : '';
+        if (logoUrl) {
+          logoBox.className = 'w-14 h-14 rounded-2xl bg-white border-2 border-emerald-600 flex items-center justify-center overflow-hidden shadow-md shrink-0';
+          logoBox.innerHTML = `<img src="${escapeHtml(logoUrl)}" alt="RNS FINANCE Logo" class="w-full h-full object-contain p-1">`;
+        } else {
+          logoBox.className = 'w-14 h-14 rounded-2xl bg-emerald-700 flex items-center justify-center text-white font-bold text-2xl shadow-md shrink-0';
+          logoBox.innerHTML = `<i class="fa-solid fa-building-columns"></i>`;
+        }
+      };
+
+      // ========================================================================
+      // 2. CENTERED FULL-IMAGE (object-contain) 10-SECOND AUTO + MANUAL SLIDER
+      // ========================================================================
+      let rns6FSlideIdx = 0;
+      let rns6FSliderInterval = null;
+
+      function buildCenteredFullImageSliderHtml(banners) {
+        if (!banners || banners.length === 0) {
+          return `
+            <div class="max-w-5xl mx-auto px-1 sm:px-3">
+              <div class="relative rounded-2xl overflow-hidden shadow-lg border-2 border-emerald-500/60 bg-gradient-to-r from-emerald-900 via-slate-900 to-indigo-950 text-white p-6 sm:p-8">
+                <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                  <div class="space-y-2 max-w-2xl">
+                    <span class="px-3 py-1 rounded-full bg-amber-400 text-slate-950 font-extrabold text-[11px] uppercase">⚡ RNS FINANCE — Instant Digital Credit</span>
+                    <h3 class="text-xl sm:text-2xl font-extrabold leading-tight">Personal Loan & Online Shopping EMI — ₹1,000 से ₹50,000 तक</h3>
+                    <p class="text-xs sm:text-sm text-emerald-200 font-medium">100% पेपरलेस प्रक्रिया • 1 से 24 महीने की आसान किस्तें • अप्रूवल के <strong>2 घंटे</strong> के अंदर सीधे बैंक खाते में ट्रांसफर।</p>
+                  </div>
+                  <button type="button" onclick="switchCustomerTab('new')" class="px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-xl shrink-0 transition">
+                    🔓 Login / Register Now →
+                  </button>
+                </div>
+              </div>
+            </div>`;
+        }
+
+        const safeIdx = ((rns6FSlideIdx % banners.length) + banners.length) % banners.length;
+        const activeBanner = banners[safeIdx];
+        const hasMultiple = banners.length > 1;
+
+        return `
+          <div class="max-w-5xl mx-auto px-1 sm:px-4">
+            <div class="bg-white card-bg rounded-2xl p-3 sm:p-4 shadow-lg border-2 border-emerald-500/60 space-y-2.5">
+              <div class="relative rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 h-[230px] sm:h-[340px] md:h-[400px] flex items-center justify-center">
+                <img src="${escapeHtml(activeBanner.url)}" alt="${escapeHtml(activeBanner.title || 'RNS Finance Banner')}" class="max-w-full max-h-full w-full h-full object-contain transition-all duration-500 p-1">
+
+                ${activeBanner.title ? `
+                  <div class="absolute bottom-2 left-1/2 -translate-x-1/2 max-w-[85%] bg-slate-900/80 backdrop-blur-sm text-white px-4 py-1.5 rounded-full text-xs sm:text-sm font-extrabold text-center truncate shadow">
+                    ${escapeHtml(activeBanner.title)}
+                  </div>` : ''}
+
+                <!-- MANUAL PREVIOUS / NEXT ARROWS ON BOTH SIDES -->
+                <button type="button" onclick="stepHomeBannerSlider(-1)" title="Previous Banner" class="absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-900/75 hover:bg-emerald-700 text-white font-extrabold flex items-center justify-center shadow-lg border border-white/30 transition ${hasMultiple ? '' : 'opacity-40 cursor-default'}">
+                  ❮
+                </button>
+                <button type="button" onclick="stepHomeBannerSlider(1)" title="Next Banner" class="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-900/75 hover:bg-emerald-700 text-white font-extrabold flex items-center justify-center shadow-lg border border-white/30 transition ${hasMultiple ? '' : 'opacity-40 cursor-default'}">
+                  ❯
+                </button>
+
+                <div class="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-slate-900/75 text-white text-[10px] font-extrabold shadow">
+                  ${safeIdx + 1} / ${banners.length}
+                </div>
+              </div>
+
+              ${hasMultiple ? `
+                <div class="flex items-center justify-center gap-2 pt-0.5">
+                  ${banners.map((_, idx) => `
+                    <button type="button" onclick="jumpHomeBannerSlider(${idx})" class="h-2.5 rounded-full transition-all ${idx === safeIdx ? 'w-8 bg-emerald-600' : 'w-2.5 bg-slate-300 dark:bg-slate-600 hover:bg-emerald-400'}"></button>
+                  `).join('')}
+                </div>` : ''}
+            </div>
+          </div>`;
+      }
+
+      window.renderHomeBannerSliders = function() {
+        const db = getCloudData();
+        const banners = (db.siteBranding && Array.isArray(db.siteBranding.banners)) ? db.siteBranding.banners : [];
+        const html = buildCenteredFullImageSliderHtml(banners);
+        const homeBox = document.getElementById('rnsHomeBannerSliderBox');
+        if (homeBox) homeBox.innerHTML = html;
+        const dashBox = document.getElementById('rnsDashBannerSliderBox');
+        if (dashBox) dashBox.innerHTML = html;
+      };
+
+      function restart6FBannerAutoTimer() {
+        if (rns6FSliderInterval) clearInterval(rns6FSliderInterval);
+        rns6FSliderInterval = setInterval(() => {
+          const db = getCloudData();
+          const len = (db.siteBranding && db.siteBranding.banners) ? db.siteBranding.banners.length : 0;
+          if (len <= 1) return;
+          const homeVis = document.getElementById('rnsHomeScreenSection') && !document.getElementById('rnsHomeScreenSection').classList.contains('hidden');
+          const dashVis = Boolean(document.getElementById('rnsDashBannerSliderBox'));
+          if (homeVis || dashVis) {
+            rns6FSlideIdx = (rns6FSlideIdx + 1) % len;
+            renderHomeBannerSliders();
+          }
+        }, 10000);
+      }
+
+      window.stepHomeBannerSlider = function(delta) {
+        const db = getCloudData();
+        const len = (db.siteBranding && db.siteBranding.banners) ? db.siteBranding.banners.length : 0;
+        if (len <= 1) return;
+        rns6FSlideIdx = (rns6FSlideIdx + delta + len) % len;
+        renderHomeBannerSliders();
+        restart6FBannerAutoTimer();
+      };
+
+      window.jumpHomeBannerSlider = function(idx) {
+        rns6FSlideIdx = idx;
+        renderHomeBannerSliders();
+        restart6FBannerAutoTimer();
+      };
+
+      // ========================================================================
+      // 3. '← BACK TO HOME' BUTTON ON ALL 3 TABS + FEEDBACK LOCKED ABOVE FOOTER
+      // ========================================================================
+      function ensureBackButtonsAndBottomFeedback() {
+        const mainEl = document.querySelector('main');
+        const custSec = document.getElementById('customerPortalSection');
+        if (mainEl) mainEl.classList.add('flex', 'flex-col');
+        if (custSec) custSec.classList.add('flex-grow', 'flex', 'flex-col');
+
+        // Inject uniform '← Back to Home' bar at top of all 3 tabs
+        const tabViews = [
+          { id: 'viewNewCustomer', barId: 'rnsBackBar_new', label: 'Customer Portal' },
+          { id: 'viewTrackCustomer', barId: 'rnsBackBar_track', label: 'Tracking Services' },
+          { id: 'viewCibilCheck', barId: 'rnsBackBar_cibil', label: 'Check CIBIL Score' }
+        ];
+        tabViews.forEach(item => {
+          const viewEl = document.getElementById(item.id);
+          if (viewEl && !document.getElementById(item.barId)) {
+            const bar = document.createElement('div');
+            bar.id = item.barId;
+            bar.className = 'mb-3 flex items-center justify-between gap-2 text-xs';
+            bar.innerHTML = `
+              <button type="button" onclick="switchCustomerTab('home')" class="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-emerald-700 text-white font-extrabold shadow flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-arrow-left"></i> Back to Home
+              </button>
+              <span class="text-[11px] font-bold text-slate-400">${item.label}</span>
+            `;
+            viewEl.insertBefore(bar, viewEl.firstChild);
+          }
+        });
+
+        // Lock Customer Feedback Card permanently at the bottom of #customerPortalSection (just above Footer)
+        const fbCard = document.getElementById('rnsFeedbackCardWrapper');
+        if (fbCard && custSec) {
+          if (fbCard.parentElement !== custSec) {
+            custSec.appendChild(fbCard);
+          }
+          fbCard.classList.add('mt-auto', 'pt-4');
+          fbCard.style.marginTop = 'auto';
+        }
+      }
+
+      function enforceBottomFeedbackVisibility() {
+        const ownerVisible = document.getElementById('ownerPortalSection') && !document.getElementById('ownerPortalSection').classList.contains('hidden');
+        const loggedAccId = (() => { try { return localStorage.getItem('RNS_CUST_SESSION_V1'); } catch (e) { return ''; } })();
+        const isLoggedIn = Boolean(loggedAccId && (getCloudData().customerAccounts || []).some(a => a.id === loggedAccId));
+        const fbCard = document.getElementById('rnsFeedbackCardWrapper');
+        const footerEl = document.getElementById('mainBottomFooter');
+
+        if (ownerVisible || isLoggedIn) {
+          if (fbCard) fbCard.classList.add('hidden');
+          if (footerEl) footerEl.classList.add('hidden');
+        } else {
+          if (fbCard) fbCard.classList.remove('hidden');
+          if (footerEl) footerEl.classList.remove('hidden');
+        }
+      }
+
+      const prevSwitchCustomerTab6F = window.switchCustomerTab;
+      if (typeof prevSwitchCustomerTab6F === 'function') {
+        window.switchCustomerTab = function(tab) {
+          prevSwitchCustomerTab6F(tab);
+          ensureBackButtonsAndBottomFeedback();
+          enforceBottomFeedbackVisibility();
+        };
+      }
+
+      const prevSwitchMainView6F = window.switchMainView;
+      if (typeof prevSwitchMainView6F === 'function') {
+        window.switchMainView = function(view) {
+          prevSwitchMainView6F(view);
+          ensureBackButtonsAndBottomFeedback();
+          enforceBottomFeedbackVisibility();
+        };
+      }
+
+      // ========================================================================
+      // 4. REPLACE TRANSFER TIME: 24 HOURS -> 2 HOURS EVERYWHERE
+      // ========================================================================
+      function replaceTransferTimeTextInContainer(el) {
+        if (!el) return;
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null, false);
+        let node;
+        while ((node = walker.nextNode())) {
+          const v = node.nodeValue || '';
+          if (/24\s*(hours|hrs|घंटे|घंटों)/i.test(v) && !/24\s*hour\s*apply/i.test(v)) {
+            node.nodeValue = v
+              .replace(/Within\s*24\s*Hours/gi, 'Within 2 Hours')
+              .replace(/up\s*to\s*24\s*hours/gi, 'up to 2 hours')
+              .replace(/within\s*24\s*hours/gi, 'within 2 hours')
+              .replace(/24\s*Hours\s*Bank\s*Transfer/gi, '2 Hours Bank Transfer')
+              .replace(/\(24\s*Hours\)/gi, '(2 Hours)')
+              .replace(/24\s*घंटे/g, '2 घंटे')
+              .replace(/24\s*घंटों/g, '2 घंटों');
+          }
+        }
+      }
+
+      // A. Loan Approval WhatsApp / SMS -> 2 Hours
+      const prevStageNotify6F = window.sendStageNotificationToCustomer;
+      if (typeof prevStageNotify6F === 'function') {
+        window.sendStageNotificationToCustomer = function(orderId, mode = 'wa') {
+          const db = getCloudData();
+          const app = (db.applications || []).find(a => a.orderId === orderId);
+          if (app && app.status === 'Approved') {
+            const siteUrl = window.location.href.split('?')[0];
+            const isShoppingLoan = app.loanType && app.loanType.toLowerCase().includes('shopping');
+            const dispatchLine = isShoppingLoan
+              ? `🚚 *Dispatch Update:* Your online shopping product order will be placed and dispatched within *2 hours*.`
+              : `🏦 *Loan Transfer Update:* Your sanctioned loan amount will be transferred directly to your verified bank account within *2 hours*.`;
+            const msg = `Congratulations ${app.name}! 🎉\n\nYour loan application (Registration No.: *${app.orderId}*) of *Rs. ${app.amount}* has been *FULLY APPROVED* by RNS FINANCE.\nMonthly EMI: Rs. ${app.monthlyEmi} for ${app.tenure} Months.\n\n${dispatchLine}\n\nLogin to your Customer Portal to check live status & Agreement letter:\n${siteUrl}\n\n— Team RNS FINANCE`;
+            dispatchWaOrSms(app.mobile, msg, mode);
+            return;
+          }
+          return prevStageNotify6F(orderId, mode);
+        };
+      }
+
+      // B. Investor Withdraw WhatsApp / SMS -> 2 Hours
+      const prevInvWdrNotify6F = window.sendInvestorWithdrawNotification;
+      if (typeof prevInvWdrNotify6F === 'function') {
+        window.sendInvestorWithdrawNotification = function(wId, mode = 'wa') {
+          const db = getCloudData();
+          const req = (db.investorWithdrawRequests || []).find(w => w.id === wId);
+          if (req && req.status === 'Approved & Debited') {
+            const msg = `Dear ${req.investorName},\n\n✅ Your *RNS FINANCE* Withdrawal Request (*${req.id}*) of *Rs. ${req.approvedAmount}* via *${req.mode}* has been *APPROVED & CONFIRMED*.\n\n⏳ *Transfer Time:* Your amount will be transferred to your selected account/mode within *2 hours*.\n\n— Team RNS FINANCE`;
+            dispatchWaOrSms(req.investorMobile, msg, mode);
+            return;
+          }
+          return prevInvWdrNotify6F(wId, mode);
+        };
+      }
+
+      // C. Investor Revised Withdraw Confirm Alert -> 2 Hours
+      const prevRespondInvWdr6F = window.respondInvestorRevisedWithdraw;
+      if (typeof prevRespondInvWdr6F === 'function') {
+        window.respondInvestorRevisedWithdraw = function(wId, agree) {
+          const origAlert = window.alert;
+          window.alert = function(msg) {
+            origAlert(String(msg || '').replace(/24\s*घंटे/g, '2 घंटे').replace(/24\s*hours/gi, '2 hours'));
+          };
+          try {
+            return prevRespondInvWdr6F(wId, agree);
+          } finally {
+            window.alert = origAlert;
+          }
+        };
+      }
+
+      // D. Customer Dashboard & Investor Tracking DOM -> 2 Hours
+      const prevRenderDash6F = window.renderCustomerAuthOrDashboard;
+      if (typeof prevRenderDash6F === 'function') {
+        window.renderCustomerAuthOrDashboard = function() {
+          prevRenderDash6F();
+          replaceTransferTimeTextInContainer(document.getElementById('rnsCustomerAuthDashContainer'));
+          enforceBottomFeedbackVisibility();
+        };
+      }
+
+      const prevSearchInv6F = window.searchInvestorTrackingLedger;
+      if (typeof prevSearchInv6F === 'function') {
+        window.searchInvestorTrackingLedger = async function() {
+          await prevSearchInv6F();
+          replaceTransferTimeTextInContainer(document.getElementById('trackingResultContainer'));
+        };
+      }
+
+      // Boot UI upgrades cleanly after 6E-2 initialization
+      window.addEventListener('DOMContentLoaded', () => {
+        setTimeout(() => {
+          upgradeHeaderAndHeroUi();
+          applySiteBrandingLogo();
+          ensureBackButtonsAndBottomFeedback();
+          enforceBottomFeedbackVisibility();
+          renderHomeBannerSliders();
+          restart6FBannerAutoTimer();
+        }, 220);
+      });
+    })();
+  </script>
+<!-- END OF PART 6F-1 -->
+<!-- START OF PART 6F-2 (AI PASSWORD GATE + OLD CUSTOMER 2-BOX PASSWORD SET + DASHBOARD-AI SYNC + GROQ PRIVACY GUARD + RUNNING LOCK + 2H AI TEXT) -->
+  <script>
+    (function installRnsPart6F2() {
+      if (window._RNS_PART6F2_INSTALLED) return;
+      window._RNS_PART6F2_INSTALLED = true;
+
+      const CUST_SESSION_KEY = 'RNS_CUST_SESSION_V1';
+      let rnsAiLastOrderId = '';
+      let rnsAiPendingCallback = null;
+      let rnsAiPendingLabel = '';
+
+      // ========================================================================
+      // 1. SHARED SESSION, ACCOUNT LOOKUP & HELPER UTILITIES (0 EXTRA EGRESS)
+      // ========================================================================
+      function isOwnerPortalActive() {
+        const el = document.getElementById('ownerPortalSection');
+        return Boolean(el && !el.classList.contains('hidden'));
+      }
+
+      function getLoggedCustomerAcc() {
+        try {
+          const accId = localStorage.getItem(CUST_SESSION_KEY);
+          if (!accId) return null;
+          const db = getCloudData();
+          return (db.customerAccounts || []).find(a => a.id === accId) || null;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function setLoggedCustomerAcc(accId) {
+        try {
+          if (accId) localStorage.setItem(CUST_SESSION_KEY, accId);
+          else localStorage.removeItem(CUST_SESSION_KEY);
+        } catch (e) {}
+      }
+
+      function findAccountForOrderOrInput(queryStr) {
+        const db = getCloudData();
+        const raw = String(queryStr || '').trim();
+        if (!raw) return { acc: null, app: null };
+
+        const upper = raw.toUpperCase();
+        const cleanMob = raw.replace(/\D/g, '').slice(-10);
+        const lowerEmail = raw.toLowerCase();
+
+        // Check if query is a Registration No. (RNSF...)
+        const regMatch = upper.match(/RNSF\d{3,8}/);
+        let matchedApp = null;
+        if (regMatch) {
+          matchedApp = (db.applications || []).find(a => String(a.orderId || '').toUpperCase() === regMatch[0]) || null;
+        } else if (cleanMob.length === 10) {
+          matchedApp = (db.applications || []).find(a => String(a.mobile || '').replace(/\D/g, '').slice(-10) === cleanMob) || null;
+        }
+
+        let matchedAcc = (db.customerAccounts || []).find(a =>
+          (cleanMob.length === 10 && String(a.mobile || '').replace(/\D/g, '').slice(-10) === cleanMob) ||
+          (lowerEmail.includes('@') && String(a.email || '').toLowerCase() === lowerEmail)
+        ) || null;
+
+        if (!matchedAcc && matchedApp) {
+          const appMob = String(matchedApp.mobile || '').replace(/\D/g, '').slice(-10);
+          matchedAcc = (db.customerAccounts || []).find(a =>
+            (matchedApp.accountId && a.id === matchedApp.accountId) ||
+            (appMob.length === 10 && String(a.mobile || '').replace(/\D/g, '').slice(-10) === appMob)
+          ) || null;
+        }
+
+        return { acc: matchedAcc, app: matchedApp };
+      }
+
+      function isLoggedCustomerOwnerOfOrder(orderId) {
+        if (isOwnerPortalActive()) return true;
+        const acc = getLoggedCustomerAcc();
+        if (!acc) return false;
+        if (!orderId) return true;
+        const db = getCloudData();
+        const app = (db.applications || []).find(a => String(a.orderId || '').toUpperCase() === String(orderId).toUpperCase());
+        if (!app) return true;
+        const accMob = String(acc.mobile || '').replace(/\D/g, '').slice(-10);
+        const appMob = String(app.mobile || '').replace(/\D/g, '').slice(-10);
+        return Boolean((app.accountId && app.accountId === acc.id) || (accMob && accMob === appMob));
+      }
+
+      function hashPwdSafe(raw) {
+        if (window.RNS6E && typeof window.RNS6E.hashCustomerPassword === 'function') {
+          return window.RNS6E.hashCustomerPassword(raw);
+        }
+        return String(raw || '').trim();
+      }
+
+      function scrollAiChatBottom() {
+        const box = document.getElementById('rnsAiMessagesBox');
+        if (box) setTimeout(() => { box.scrollTop = box.scrollHeight; }, 40);
+      }
+
+      function appendAiSecurityCardHtml(htmlStr, cardId = '') {
+        const box = document.getElementById('rnsAiMessagesBox');
+        if (!box) return;
+        if (cardId) {
+          const old = document.getElementById(cardId);
+          if (old) old.remove();
+        }
+        const wrap = document.createElement('div');
+        if (cardId) wrap.id = cardId;
+        wrap.className = 'rns-ai-sec-card my-2';
+        wrap.innerHTML = htmlStr;
+        box.appendChild(wrap);
+        scrollAiChatBottom();
+      }
+
+      function appendAiUserEcho(text) {
+        const box = document.getElementById('rnsAiMessagesBox');
+        if (!box) return;
+        const div = document.createElement('div');
+        div.className = 'flex justify-end';
+        div.innerHTML = `<div class="max-w-[82%] bg-emerald-700 text-white px-3 py-2 rounded-2xl rounded-br-sm text-xs font-semibold shadow">${escapeHtml(text)}</div>`;
+        box.appendChild(div);
+        scrollAiChatBottom();
+      }
+
+      function ensureAiChatOpen() {
+        const win = document.getElementById('rnsAiChatWindow');
+        if (win && win.classList.contains('hidden')) {
+          if (typeof window.toggleRnsAiChatWindow === 'function') {
+            window.toggleRnsAiChatWindow();
+          } else {
+            win.classList.remove('hidden');
+          }
+        }
+      }
+
+      // ========================================================================
+      // 2. DASHBOARD <-> AI AUTO-SYNC HEADER & SESSION BANNER
+      // ========================================================================
+      window.syncAiBannerWithCustomerSession = function() {
+        const acc = getLoggedCustomerAcc();
+        const bannerTxt = document.getElementById('aiSessionBannerText');
+        const subTxt = document.getElementById('aiVerifiedStatusSub');
+        const logoutBtn = document.getElementById('btnAiLogoutSession');
+
+        if (acc) {
+          if (bannerTxt) bannerTxt.innerText = `🔓 Verified: ${acc.name} (+91 ${acc.mobile})`;
+          if (subTxt) subTxt.innerText = `Password Verified • Full AI & Loan Access`;
+          if (logoutBtn) logoutBtn.classList.remove('hidden');
+        } else {
+          if (bannerTxt) bannerTxt.innerText = `🔓 Enter Registration No. (RNSF...) or Ask Anything`;
+          if (subTxt) subTxt.innerText = `Live Apply • Smart Ticket Desk • Voice Help`;
+          if (logoutBtn) logoutBtn.classList.add('hidden');
+        }
+      };
+
+      function syncDashboardAfterAiAuth() {
+        syncAiBannerWithCustomerSession();
+        if (typeof window.renderCustomerAuthOrDashboard === 'function') {
+          const viewNew = document.getElementById('viewNewCustomer');
+          if (viewNew && !viewNew.classList.contains('hidden')) {
+            window.renderCustomerAuthOrDashboard();
+          }
+        }
+        const acc = getLoggedCustomerAcc();
+        const titleEl = document.getElementById('txtTabNew');
+        const subEl = document.getElementById('txtTabNewSub');
+        if (titleEl && subEl && acc) {
+          titleEl.innerText = currentLang === 'hi' ? `मेरा डैशबोर्ड (${acc.name.split(' ')[0]})` : `My Dashboard (${acc.name.split(' ')[0]})`;
+          subEl.innerText = currentLang === 'hi' ? 'लोन अप्लाई, री-अप्लाई, सभी रसीदें व पूरा विवरण' : 'Apply, 1-Tap Re-Apply, All Receipts & Full Access';
+        }
+      }
+
+      function executePendingAiActionIfAny() {
+        const cb = rnsAiPendingCallback;
+        rnsAiPendingCallback = null;
+        rnsAiPendingLabel = '';
+        if (typeof cb === 'function') {
+          setTimeout(() => { try { cb(); } catch (e) {} }, 120);
+        }
+      }
+
+      // ========================================================================
+      // 3. INLINE AI CARDS: (A) OLD CUSTOMER 2-BOX INSTANT PASSWORD SET
+      //                     (B) PASSWORD UNLOCK / LOGIN + QUICK REGISTRATION
+      // ========================================================================
+      window.showAiOldCustomerSetPasswordCard = function(orderId, reasonText = '') {
+        const db = getCloudData();
+        const app = (db.applications || []).find(a => String(a.orderId || '').toUpperCase() === String(orderId || '').toUpperCase());
+        if (!app) return;
+
+        const maskedMob = app.mobile ? (app.mobile.slice(0, 2) + '******' + app.mobile.slice(-2)) : '';
+        appendAiSecurityCardHtml(`
+          <div class="p-3.5 rounded-2xl bg-amber-50 dark:bg-slate-800 border-2 border-amber-500 space-y-2.5 text-xs shadow">
+            <div class="flex items-center justify-between border-b border-amber-300 pb-1.5">
+              <span class="font-extrabold text-amber-950 dark:text-amber-300">🔐 पुराना कस्टमर पहचान — नया पासवर्ड सेट करें</span>
+              <span class="px-2 py-0.5 rounded bg-slate-900 text-white font-mono text-[10px]">${escapeHtml(app.orderId)}</span>
+            </div>
+            <p class="text-[11px] font-semibold text-slate-700 dark:text-slate-200 leading-snug">
+              नमस्ते <strong>${escapeHtml(app.name)}</strong> जी (${escapeHtml(maskedMob)})! आपके अकाउंट का पासवर्ड अभी सेट नहीं है। ${reasonText ? escapeHtml(reasonText) + ' ' : ''}कृपया नीचे अपना नया पासवर्ड दो बार डालकर <strong>Confirm</strong> दबाएँ:
+            </p>
+            <div class="space-y-2">
+              <input type="password" id="aiOldSetPass1_${escapeHtml(app.orderId)}" minlength="4" placeholder="1. New Password टाइप करें (Min 4 अक्षर)" class="w-full rounded-xl border-2 border-amber-400 px-3 py-2 text-xs font-bold bg-white dark:bg-slate-900">
+              <input type="password" id="aiOldSetPass2_${escapeHtml(app.orderId)}" minlength="4" placeholder="2. Re-type Password (वही पासवर्ड दोबारा लिखें)" class="w-full rounded-xl border-2 border-amber-400 px-3 py-2 text-xs font-bold bg-white dark:bg-slate-900">
+            </div>
+            <div id="aiOldSetPassErr_${escapeHtml(app.orderId)}" class="hidden text-[11px] font-bold text-rose-600"></div>
+            <button type="button" onclick="confirmAiOldCustomerPasswordSet('${escapeHtml(app.orderId)}')" class="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs shadow">
+              ✅ Confirm & Set Password
+            </button>
+          </div>
+        `, 'rnsAiOldPassSetCard_' + app.orderId);
+      };
+
+      window.confirmAiOldCustomerPasswordSet = function(orderId) {
+        const p1El = document.getElementById('aiOldSetPass1_' + orderId);
+        const p2El = document.getElementById('aiOldSetPass2_' + orderId);
+        const errEl = document.getElementById('aiOldSetPassErr_' + orderId);
+        const p1 = p1El ? p1El.value : '';
+        const p2 = p2El ? p2El.value : '';
+
+        const setErr = (m) => { if (errEl) { errEl.innerText = m; errEl.classList.remove('hidden'); } };
+        if (!p1 || p1.length < 4) return setErr('❌ पासवर्ड कम से कम 4 अक्षरों का होना चाहिए।');
+        if (p1 !== p2) return setErr('❌ दोनों पासवर्ड आपस में मेल नहीं खा रहे हैं, दोबारा जाँचें।');
+
+        const db = getCloudData();
+        const app = (db.applications || []).find(a => String(a.orderId || '').toUpperCase() === String(orderId).toUpperCase());
+        if (!app) return setErr('❌ Application record नहीं मिला।');
+
+        const mob = String(app.mobile || '').replace(/\D/g, '').slice(-10);
+        const existingAcc = (db.customerAccounts || []).find(a => String(a.mobile || '').replace(/\D/g, '').slice(-10) === mob);
+
+        let finalAcc = existingAcc;
+        if (!finalAcc) {
+          finalAcc = {
+            id: 'CUST' + Math.floor(100000 + Math.random() * 900000),
+            name: app.name || 'Customer',
+            mobile: mob,
+            email: (app.email || `${mob}@rnsfinance.in`).toLowerCase(),
+            passwordHash: hashPwdSafe(p1),
+            resetCode: '',
+            resetRequested: false,
+            resetRequestedAt: '',
+            createdAt: new Date().toLocaleDateString('hi-IN'),
+            updatedAt: Date.now()
+          };
+          db.customerAccounts.unshift(finalAcc);
+        } else {
+          finalAcc.passwordHash = hashPwdSafe(p1);
+          finalAcc.updatedAt = Date.now();
+        }
+
+        // Link all loans of this customer mobile to this account
+        (db.applications || []).forEach(a => {
+          if (String(a.mobile || '').replace(/\D/g, '').slice(-10) === mob) {
+            a.accountId = finalAcc.id;
+          }
+        });
+
+        saveCloudData(db, `✅ Password Set & Synced to Supabase for ${finalAcc.name}!`);
+        setLoggedCustomerAcc(finalAcc.id);
+        syncDashboardAfterAiAuth();
+
+        const card = document.getElementById('rnsAiOldPassSetCard_' + orderId);
+        if (card) {
+          card.innerHTML = `<div class="p-3 rounded-xl bg-emerald-50 dark:bg-slate-800 border-2 border-emerald-500 text-emerald-900 dark:text-emerald-300 font-extrabold text-xs">✅ पासवर्ड सफलतापूर्वक सेट होकर Supabase में सेव हो गया है! आपका AI और Customer Dashboard दोनों अनलॉक हो गए हैं।</div>`;
+        }
+        executePendingAiActionIfAny();
+      };
+
+      // Inline Login + Quick Registration Card inside AI Chat
+      window.showAiAuthGateCard = function(mode = 'login', prefillId = '', purposeNote = '') {
+        const cardId = 'rnsAiAuthGateCard';
+        const showReg = (mode === 'register');
+
+        appendAiSecurityCardHtml(`
+          <div class="p-3.5 rounded-2xl bg-white dark:bg-slate-800 border-2 border-emerald-600 space-y-2.5 text-xs shadow-md">
+            <div class="flex items-center justify-between border-b pb-1.5">
+              <span class="font-extrabold text-emerald-900 dark:text-emerald-300">🔐 Customer Login / Registration Required</span>
+              <span class="text-[10px] font-bold text-slate-400">Secure AI Gate</span>
+            </div>
+            ${purposeNote ? `<div class="p-2 rounded-lg bg-amber-50 dark:bg-slate-900 border border-amber-300 text-[11px] font-bold text-amber-950 dark:text-amber-200">${escapeHtml(purposeNote)}</div>` : ''}
+
+            <div class="grid grid-cols-2 gap-1 bg-slate-100 dark:bg-slate-900 p-1 rounded-xl">
+              <button type="button" onclick="showAiAuthGateCard('login', '${escapeHtml(prefillId)}', ${JSON.stringify(purposeNote || '')})" class="py-1.5 rounded-lg font-extrabold text-[11px] ${!showReg ? 'bg-emerald-700 text-white shadow' : 'text-slate-600 dark:text-slate-300'}">🔓 Login (Existing)</button>
+              <button type="button" onclick="showAiAuthGateCard('register', '', ${JSON.stringify(purposeNote || '')})" class="py-1.5 rounded-lg font-extrabold text-[11px] ${showReg ? 'bg-indigo-700 text-white shadow' : 'text-slate-600 dark:text-slate-300'}">✨ New Registration</button>
+            </div>
+
+            <div id="aiGateErrBox" class="hidden p-2 rounded-lg bg-rose-50 border border-rose-400 text-rose-700 font-bold text-[11px]"></div>
+
+            ${!showReg ? `
+              <div class="space-y-2">
+                <input type="text" id="aiGateLoginId" value="${escapeHtml(prefillId)}" placeholder="Registered Mobile, Email या Reg No. (RNSF...)" class="w-full rounded-xl border px-3 py-2 text-xs font-bold bg-slate-50 dark:bg-slate-900">
+                <input type="password" id="aiGateLoginPass" placeholder="Enter Password *" class="w-full rounded-xl border px-3 py-2 text-xs font-bold bg-slate-50 dark:bg-slate-900">
+                <button type="button" onclick="submitAiGateLogin()" class="w-full py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs shadow">
+                  🔓 Verify Password & Continue
+                </button>
+                <div class="text-center text-[10.5px]">
+                  <button type="button" onclick="switchCustomerTab('new'); if(typeof switchCustomerAuthSubTab==='function') switchCustomerAuthSubTab('forgot');" class="text-rose-600 font-bold underline">Forgot / Reset Password?</button>
+                </div>
+              </div>
+            ` : `
+              <div class="space-y-2">
+                <input type="text" id="aiGateRegName" placeholder="Full Name (पूरा नाम) *" class="w-full rounded-xl border px-3 py-1.5 text-xs font-bold bg-slate-50 dark:bg-slate-900">
+                <input type="tel" id="aiGateRegMobile" maxlength="10" placeholder="10-Digit Mobile Number *" class="w-full rounded-xl border px-3 py-1.5 text-xs font-bold bg-slate-50 dark:bg-slate-900">
+                <input type="email" id="aiGateRegEmail" placeholder="Email ID (name@gmail.com) *" class="w-full rounded-xl border px-3 py-1.5 text-xs font-bold bg-slate-50 dark:bg-slate-900">
+                <div class="grid grid-cols-2 gap-1.5">
+                  <input type="password" id="aiGateRegPass1" minlength="4" placeholder="Password *" class="w-full rounded-xl border px-2.5 py-1.5 text-xs font-bold bg-slate-50 dark:bg-slate-900">
+                  <input type="password" id="aiGateRegPass2" minlength="4" placeholder="Re-type *" class="w-full rounded-xl border px-2.5 py-1.5 text-xs font-bold bg-slate-50 dark:bg-slate-900">
+                </div>
+                <button type="button" onclick="submitAiGateQuickRegister()" class="w-full py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white font-extrabold text-xs shadow">
+                  ✨ Register & Proceed
+                </button>
+              </div>
+            `}
+          </div>
+        `, cardId);
+      };
+
+      window.submitAiGateLogin = function() {
+        const idRaw = (document.getElementById('aiGateLoginId') ? document.getElementById('aiGateLoginId').value : '').trim();
+        const pass = (document.getElementById('aiGateLoginPass') ? document.getElementById('aiGateLoginPass').value : '');
+        const errBox = document.getElementById('aiGateErrBox');
+        const showErr = (m) => { if (errBox) { errBox.innerText = m; errBox.classList.remove('hidden'); } };
+
+        if (!idRaw) return showErr('❌ कृपया Mobile, Email या Registration No. (RNSF...) दर्ज करें।');
+        const { acc, app } = findAccountForOrderOrInput(idRaw);
+
+        // Old customer has a loan record but no password set yet -> instant 2-box setup!
+        if (!acc && app) {
+          const gateCard = document.getElementById('rnsAiAuthGateCard');
+          if (gateCard) gateCard.remove();
+          showAiOldCustomerSetPasswordCard(app.orderId, 'इसके बाद आपका अनुरोध अपने आप खुल जाएगा।');
+          return;
+        }
+
+        if (!acc) return showErr('❌ यह अकाउंट रजिस्टर्ड नहीं है! कृपया ऊपर "✨ New Registration" टैब से रजिस्टर करें।');
+        if (!pass) return showErr('❌ कृपया अपना पासवर्ड दर्ज करें।');
+
+        if (acc.passwordHash !== hashPwdSafe(pass)) {
+          return showErr('❌ गलत पासवर्ड! दोबारा प्रयास करें या Forgot Password का उपयोग करें।');
+        }
+
+        setLoggedCustomerAcc(acc.id);
+        syncDashboardAfterAiAuth();
+        showCloudNotification(`🔓 AI Verified: Welcome ${acc.name}!`);
+
+        const gateCard = document.getElementById('rnsAiAuthGateCard');
+        if (gateCard) {
+          gateCard.innerHTML = `<div class="p-3 rounded-xl bg-emerald-50 dark:bg-slate-800 border-2 border-emerald-500 text-emerald-900 dark:text-emerald-300 font-extrabold text-xs">✅ लॉगिन सफल — नमस्ते ${escapeHtml(acc.name)} जी! आपका अनुरोध आगे बढ़ाया जा रहा है...</div>`;
+        }
+        executePendingAiActionIfAny();
+      };
+
+      window.submitAiGateQuickRegister = function() {
+        const name = (document.getElementById('aiGateRegName') ? document.getElementById('aiGateRegName').value : '').trim();
+        const mobile = (document.getElementById('aiGateRegMobile') ? document.getElementById('aiGateRegMobile').value : '').replace(/\D/g, '').slice(-10);
+        const email = (document.getElementById('aiGateRegEmail') ? document.getElementById('aiGateRegEmail').value : '').trim().toLowerCase();
+        const p1 = (document.getElementById('aiGateRegPass1') ? document.getElementById('aiGateRegPass1').value : '');
+        const p2 = (document.getElementById('aiGateRegPass2') ? document.getElementById('aiGateRegPass2').value : '');
+        const errBox = document.getElementById('aiGateErrBox');
+        const showErr = (m) => { if (errBox) { errBox.innerText = m; errBox.classList.remove('hidden'); } };
+
+        if (name.length < 2) return showErr('❌ कृपया अपना पूरा नाम दर्ज करें।');
+        if (!isValidMobile(mobile)) return showErr('❌ कृपया सही 10-अंकों का मोबाइल नंबर दर्ज करें।');
+        if (!isValidEmail(email)) return showErr('❌ कृपया सही Email ID दर्ज करें।');
+        if (!p1 || p1.length < 4) return showErr('❌ पासवर्ड कम से कम 4 अक्षरों का होना चाहिए।');
+        if (p1 !== p2) return showErr('❌ दोनों पासवर्ड आपस में मेल नहीं खा रहे हैं।');
+
+        const db = getCloudData();
+        if ((db.customerAccounts || []).some(a => a.mobile === mobile)) {
+          return showErr('❌ यह मोबाइल नंबर पहले से रजिस्टर्ड है! कृपया "🔓 Login" टैब से लॉगिन करें।');
+        }
+        if ((db.customerAccounts || []).some(a => String(a.email || '').toLowerCase() === email)) {
+          return showErr('❌ यह Email ID पहले से रजिस्टर्ड है! कृपया "🔓 Login" टैब से लॉगिन करें।');
+        }
+
+        const newAcc = {
+          id: 'CUST' + Math.floor(100000 + Math.random() * 900000),
+          name,
+          mobile,
+          email,
+          passwordHash: hashPwdSafe(p1),
+          resetCode: '',
+          resetRequested: false,
+          resetRequestedAt: '',
+          createdAt: new Date().toLocaleDateString('hi-IN'),
+          updatedAt: Date.now()
+        };
+
+        // Saves directly to Supabase & automatically joins Promo Code Broadcast Lead List!
+        db.customerAccounts.unshift(newAcc);
+        saveCloudData(db, `🎉 ${name} Registered via AI & Synced to Cloud!`);
+        setLoggedCustomerAcc(newAcc.id);
+        syncDashboardAfterAiAuth();
+
+        const gateCard = document.getElementById('rnsAiAuthGateCard');
+        if (gateCard) {
+          gateCard.innerHTML = `<div class="p-3 rounded-xl bg-emerald-50 dark:bg-slate-800 border-2 border-emerald-500 text-emerald-900 dark:text-emerald-300 font-extrabold text-xs">✅ रजिस्ट्रेशन सफल (${escapeHtml(name)})! अब आपका लोन आवेदन शुरू किया जा रहा है...</div>`;
+        }
+        executePendingAiActionIfAny();
+      };
+
+      // ========================================================================
+      // 4. APPLY LOAN GATE ON AI (AUTO-SKIPS IF ALREADY LOGGED IN)
+      // ========================================================================
+      const origStartAiWizard = window.startAiChatLoanApplicationWizard;
+      if (typeof origStartAiWizard === 'function') {
+        window.startAiChatLoanApplicationWizard = function() {
+          ensureAiChatOpen();
+          const acc = getLoggedCustomerAcc();
+          if (acc) {
+            // Already logged in -> do NOT ask ID/Password again!
+            syncAiBannerWithCustomerSession();
+            return origStartAiWizard();
+          }
+          rnsAiPendingLabel = 'Apply Loan';
+          rnsAiPendingCallback = () => origStartAiWizard();
+          showAiAuthGateCard('login', rnsAiLastOrderId || '', '📝 AI पर नया लोन अप्लाई करने से पहले कृपया Login या New Registration पूरा करें।');
+        };
+      }
+
+      // Auto-link any loan created while logged-in to customer accountId
+      const origSaveCloud6F2 = window.saveCloudData;
+      if (typeof origSaveCloud6F2 === 'function') {
+        let lastKnownAppCount = (getCloudData().applications || []).length;
+        window.saveCloudData = function(db, notifyMsg) {
+          const acc = getLoggedCustomerAcc();
+          if (acc && db && Array.isArray(db.applications) && db.applications.length > lastKnownAppCount) {
+            const newest = db.applications[0];
+            if (newest && !newest.accountId) {
+              newest.accountId = acc.id;
+            }
+          }
+          if (db && Array.isArray(db.applications)) lastKnownAppCount = db.applications.length;
+          return origSaveCloud6F2(db, notifyMsg);
+        };
+      }
+
+      // ========================================================================
+      // 5. WRAP handleRnsAiUserSubmit: AUTO-IDENTIFY OLD CUSTOMERS + SENSITIVE LOCK
+      //    (NORMAL QUERIES, GK, TICKETS, BASIC STATUS, UPI QR & CURRENT RECEIPT WORK WITHOUT PASSWORD!)
+      // ========================================================================
+      const origHandleAiSubmit = window.handleRnsAiUserSubmit;
+      if (typeof origHandleAiSubmit === 'function') {
+        window.handleRnsAiUserSubmit = function(e) {
+          const inp = document.getElementById('rnsAiUserInput');
+          const rawText = inp ? inp.value.trim() : '';
+          if (!rawText) return origHandleAiSubmit(e);
+
+          const lower = rawText.toLowerCase();
+          const loggedAcc = getLoggedCustomerAcc();
+
+          // A. Detect Registration No. (RNSF...) for Auto-Identify Old Customer Password Check
+          const regMatch = rawText.toUpperCase().match(/RNSF\d{3,8}/);
+          if (regMatch) {
+            rnsAiLastOrderId = regMatch[0];
+          }
+
+          // B. Apply Loan Intent via Text -> Require Login/Reg ONLY if not logged in
+          const isApplyIntent = /\b(apply\s*(for\s*)?loan|loan\s*apply|new\s*loan\s*apply|re-?apply)\b|लोन\s*अप्लाई|नया\s*लोन\s*अप्लाई|लोन\s*लेना\s*है/i.test(rawText);
+          if (isApplyIntent && !loggedAcc) {
+            e.preventDefault();
+            if (inp) inp.value = '';
+            appendAiUserEcho(rawText);
+            rnsAiPendingLabel = 'Apply Loan';
+            rnsAiPendingCallback = () => {
+              if (typeof origStartAiWizard === 'function') origStartAiWizard();
+            };
+            showAiAuthGateCard('login', rnsAiLastOrderId || '', '📝 लोन अप्लाई करने से पहले कृपया Login या New Registration करें।');
+            return;
+          }
+
+          // C. Sensitive Personal Request Check (Agreement, NOC, Full History, All Receipts, e-KYC, NACH, Re-upload)
+          const isGeneralInfoQ = /\b(what\s*is|how\s*to|rules?|document\s*required|eligibility|interest\s*rate|charge|fee|kya\s*hota|kaise\s*kare|niyam|kya\s*chahiye)\b/i.test(lower);
+          const isSensitivePersonalReq = !isGeneralInfoQ && (
+            /\b(agreement|no\s*dues|noc|all\s*receipts?|full\s*(history|emi|details?)|re-?upload|bank\s*statement|bank\s*account|ifsc|e-?kyc|nach\s*(link|mandate|status)|product\s*invoice)\b|एग्रीमेंट|एनओसी|सभी\s*रसीद|पूरी\s*हिस्ट्री|री-?अपलोड|बैंक\s*अकाउंट|बैंक\s*स्टेटमेंट/i.test(rawText)
+          );
+
+          if (isSensitivePersonalReq) {
+            const lookupTarget = regMatch ? regMatch[0] : rnsAiLastOrderId;
+            if (!loggedAcc || (lookupTarget && !isLoggedCustomerOwnerOfOrder(lookupTarget))) {
+              e.preventDefault();
+              if (inp) inp.value = '';
+              appendAiUserEcho(rawText);
+
+              const { acc, app } = findAccountForOrderOrInput(lookupTarget);
+              rnsAiPendingCallback = () => {
+                if (inp) inp.value = rawText;
+                origHandleAiSubmit({ preventDefault: () => {} });
+              };
+
+              if (app && !acc) {
+                showAiOldCustomerSetPasswordCard(app.orderId, 'संवेदनशील जानकारी (Agreement, NOC, पूरी हिस्ट्री, e-KYC, NACH या Re-upload) देखने के लिए पहले पासवर्ड सेट करें।');
+              } else {
+                showAiAuthGateCard('login', lookupTarget || '', '🔒 Agreement Letter, NOC, सभी रसीदें, पूरी हिस्ट्री, e-KYC, NACH या Re-upload देखने के लिए कृपया Password वेरिफाई करें।');
+              }
+              return;
+            }
+          }
+
+          // D. Let normal Local AI / Groq AI run untouched!
+          const res = origHandleAiSubmit(e);
+
+          // E. After normal lookup for RNSF..., auto-identify if this old customer has NO password yet!
+          if (regMatch) {
+            const ordId = regMatch[0];
+            setTimeout(() => {
+              const { acc, app } = findAccountForOrderOrInput(ordId);
+              if (app && !acc) {
+                // Old customer with NO password -> show 2-box Password Set card right in AI chat!
+                showAiOldCustomerSetPasswordCard(app.orderId, 'भविष्य में Agreement, NOC, पूरी हिस्ट्री और 1-Tap Re-Apply के लिए पासवर्ड बना लें।');
+              } else if (app && acc && !isLoggedCustomerOwnerOfOrder(ordId)) {
+                appendAiSecurityCardHtml(`
+                  <div class="p-2.5 rounded-xl bg-slate-900 text-white text-[11px] flex items-center justify-between gap-2 shadow">
+                    <span>🔒 Agreement, NOC, सभी रसीदें व Re-upload के लिए Password Unlock करें:</span>
+                    <button type="button" onclick="showAiAuthGateCard('login', '${escapeHtml(ordId)}', '🔒 Full Access के लिए Password दर्ज करें।')" class="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-extrabold shrink-0">🔓 Unlock</button>
+                  </div>
+                `, 'rnsAiUnlockHint_' + ordId);
+              }
+            }, 260);
+          }
+
+          return res;
+        };
+      }
+
+      // ========================================================================
+      // 6. PROTECT SENSITIVE MODAL OPENERS & AI BUTTON CLICKS (OWNER PORTAL NEVER BLOCKED!)
+      // ========================================================================
+      function guardSensitiveOrderModal(origFn, orderId, labelName, extraArgs = []) {
+        if (isOwnerPortalActive() || isLoggedCustomerOwnerOfOrder(orderId)) {
+          return origFn(orderId, ...extraArgs);
+        }
+        ensureAiChatOpen();
+        const { acc, app } = findAccountForOrderOrInput(orderId);
+        rnsAiPendingCallback = () => origFn(orderId, ...extraArgs);
+        if (app && !acc) {
+          showAiOldCustomerSetPasswordCard(app.orderId, `${labelName} खोलने के लिए पहले अपना पासवर्ड सेट करें।`);
+        } else {
+          showAiAuthGateCard('login', orderId || '', `🔒 ${labelName} खोलने के लिए कृपया अपना Password वेरिफाई करें।`);
+        }
+      }
+
+      if (typeof window.openAgreementModal === 'function') {
+        const origOpenAgr = window.openAgreementModal;
+        window.openAgreementModal = function(orderId) {
+          return guardSensitiveOrderModal(origOpenAgr, orderId, 'Agreement Letter');
+        };
+      }
+
+      if (typeof window.openNoDuesModal === 'function') {
+        const origOpenNoc = window.openNoDuesModal;
+        window.openNoDuesModal = function(orderId) {
+          return guardSensitiveOrderModal(origOpenNoc, orderId, 'No Dues Certificate');
+        };
+      }
+
+      if (typeof window.openProductInvoiceModal === 'function') {
+        const origOpenInv = window.openProductInvoiceModal;
+        window.openProductInvoiceModal = function(orderId) {
+          return guardSensitiveOrderModal(origOpenInv, orderId, 'Product Invoice');
+        };
+      }
+
+      // EMI Receipt: Current/Latest Receipt works WITHOUT password; Older Receipts require password!
+      if (typeof window.openEmiReceiptModal === 'function') {
+        const origOpenRcpt = window.openEmiReceiptModal;
+        window.openEmiReceiptModal = function(orderId, emiIdx) {
+          if (isOwnerPortalActive() || isLoggedCustomerOwnerOfOrder(orderId)) {
+            return origOpenRcpt(orderId, emiIdx);
+          }
+          const app = (getCloudData().applications || []).find(a => a.orderId === orderId);
+          const latestIdx = (app && Array.isArray(app.emis)) ? (app.emis.length - 1) : -1;
+          if (Number(emiIdx) === latestIdx) {
+            return origOpenRcpt(orderId, emiIdx); // Current receipt stays open!
+          }
+          return guardSensitiveOrderModal(origOpenRcpt, orderId, 'Past EMI Receipt', [emiIdx]);
+        };
+      }
+
+      // Intercept clicks on sensitive buttons inside #rnsAiMessagesBox (e-KYC, NACH, Re-upload)
+      function attachAiMessageSecurityInterceptor() {
+        const msgBox = document.getElementById('rnsAiMessagesBox');
+        if (!msgBox || msgBox.dataset.secHooked) return;
+        msgBox.dataset.secHooked = '1';
+
+        msgBox.addEventListener('click', (ev) => {
+          const target = ev.target.closest('button, a, input[type="file"]');
+          if (!target || target.closest('.rns-ai-sec-card')) return;
+          const attrStr = ((target.getAttribute('onclick') || '') + ' ' + (target.getAttribute('onchange') || '') + ' ' + (target.innerText || '')).toLowerCase();
+
+          // Check Running Lock for Re-upload inside AI
+          if (attrStr.includes('reupload') || attrStr.includes('re-upload')) {
+            const ordMatch = attrStr.toUpperCase().match(/RNSF\d{3,8}/);
+            const ordId = ordMatch ? ordMatch[0] : rnsAiLastOrderId;
+            const app = ordId ? (getCloudData().applications || []).find(a => a.orderId === ordId) : null;
+            if (app && window.RNS6E && window.RNS6E.isLoanLocked(app)) {
+              ev.preventDefault();
+              ev.stopImmediatePropagation();
+              alert(`🔒 Re-upload Locked! आपका लोन "${app.status}" स्टेटस में है।`);
+              return;
+            }
+          }
+
+          // Guard e-KYC / NACH / Re-upload links inside AI if not password-verified
+          const isSensitiveClick = /aadhaar|ekyc|e-kyc|nach|reupload|re-upload/.test(attrStr);
+          if (isSensitiveClick) {
+            const ordMatch = attrStr.toUpperCase().match(/RNSF\d{3,8}/);
+            const ordId = ordMatch ? ordMatch[0] : rnsAiLastOrderId;
+            if (!isLoggedCustomerOwnerOfOrder(ordId)) {
+              ev.preventDefault();
+              ev.stopImmediatePropagation();
+              const { acc, app } = findAccountForOrderOrInput(ordId);
+              if (app && !acc) {
+                showAiOldCustomerSetPasswordCard(app.orderId, 'e-KYC, NACH या Document Re-upload के लिए पहले पासवर्ड सेट करें।');
+              } else {
+                showAiAuthGateCard('login', ordId || '', '🔒 e-KYC, NACH या Document Re-upload के लिए कृपया Password वेरिफाई करें।');
+              }
+            }
+          }
+        }, true);
+      }
+
+      // ========================================================================
+      // 7. BIDIRECTIONAL LOGOUT SYNC (AI RESET <-> CUSTOMER DASHBOARD LOGOUT)
+      // ========================================================================
+      const origLogoutAi = window.logoutAiCustomerSession;
+      if (typeof origLogoutAi === 'function') {
+        window.logoutAiCustomerSession = function() {
+          const hadCustAcc = Boolean(getLoggedCustomerAcc());
+          if (hadCustAcc) {
+            setLoggedCustomerAcc('');
+          }
+          rnsAiLastOrderId = '';
+          rnsAiPendingCallback = null;
+          const res = origLogoutAi();
+          syncDashboardAfterAiAuth();
+          if (hadCustAcc && typeof window.switchCustomerTab === 'function') {
+            window.switchCustomerTab('home');
+          }
+          return res;
+        };
+      }
+
+      const origLogoutDash = window.logoutCustomerAccount;
+      if (typeof origLogoutDash === 'function') {
+        window.logoutCustomerAccount = function() {
+          origLogoutDash();
+          if (!getLoggedCustomerAcc()) {
+            rnsAiLastOrderId = '';
+            rnsAiPendingCallback = null;
+            if (typeof origLogoutAi === 'function') {
+              try { origLogoutAi(); } catch (e) {}
+            }
+            syncAiBannerWithCustomerSession();
+          }
+        };
+      }
+
+      const origToggleAiWin = window.toggleRnsAiChatWindow;
+      if (typeof origToggleAiWin === 'function') {
+        window.toggleRnsAiChatWindow = function() {
+          const res = origToggleAiWin();
+          setTimeout(syncAiBannerWithCustomerSession, 60);
+          return res;
+        };
+      }
+
+      // ========================================================================
+      // 8. GROQCLOUD AI PRIVACY GUARD + 2-HOUR TRANSFER NOTICE IN AI MESSAGES
+      // ========================================================================
+      if (typeof window.fetch === 'function' && !window._RNS_GROQ_PRIVACY_GUARD_INSTALLED) {
+        window._RNS_GROQ_PRIVACY_GUARD_INSTALLED = true;
+        const nativeFetch = window.fetch.bind(window);
+
+        window.fetch = function(resource, init) {
+          try {
+            const urlStr = typeof resource === 'string' ? resource : (resource && resource.url ? resource.url : '');
+            if (urlStr.includes('api.groq.com') && init && typeof init.body === 'string') {
+              const parsed = JSON.parse(init.body);
+              if (parsed && Array.isArray(parsed.messages)) {
+                const isVerified = Boolean(getLoggedCustomerAcc());
+                parsed.messages = parsed.messages.map(m => {
+                  if (!m || typeof m.content !== 'string') return m;
+                  let c = m.content
+                    .replace(/within\s*24\s*hours/gi, 'within 2 hours')
+                    .replace(/24\s*घंटे/g, '2 घंटे');
+
+                  if (!isVerified && m.role === 'system') {
+                    // Redact private customer financial fields before sending to GroqCloud when unauthenticated
+                    c = c
+                      .replace(/(A\/C|Account\s*No\.?|Acc\s*No\.?)\s*[:\-]?\s*[A-Z0-9\-\s]{6,22}/gi, '$1: [Password Locked]')
+                      .replace(/(IFSC)\s*[:\-]?\s*[A-Z]{4}0[A-Z0-9]{6}/gi, '$1: [Password Locked]')
+                      .replace(/(PAN)\s*[:\-]?\s*[A-Z]{5}[0-9]{4}[A-Z]/gi, '$1: [Password Locked]')
+                      .replace(/(KYC\s*ID|Aadhaar)\s*[:\-]?\s*\d{12}/gi, '$1: [Password Locked]');
+                    c += '\n[PRIVACY RULE]: User is NOT password-verified. Never disclose private Bank Account, IFSC, PAN, Agreement, NOC, or full EMI history. Standard transfer time is 2 hours.';
+                  }
+                  return { ...m, content: c };
+                });
+                init = { ...init, body: JSON.stringify(parsed) };
+              }
+            }
+          } catch (e) {}
+          return nativeFetch(resource, init);
+        };
+      }
+
+      // Live Observer on AI Messages Box:
+      // (1) Keeps all AI transfer times strictly "2 hours / 2 घंटे"
+      // (2) Enforces visual Running/Closed Lock on any re-upload controls inside AI chat
+      function startAiMessagesLiveObserver() {
+        const msgBox = document.getElementById('rnsAiMessagesBox');
+        if (!msgBox || msgBox.dataset.obsAttached) return;
+        msgBox.dataset.obsAttached = '1';
+
+        const sanitizeAiDom = () => {
+          const walker = document.createTreeWalker(msgBox, NodeFilter.SHOW_TEXT, null, false);
+          let node;
+          while ((node = walker.nextNode())) {
+            const v = node.nodeValue || '';
+            if (/24\s*(hours|hrs|घंटे|घंटों)/i.test(v) && !/24\s*hour\s*apply/i.test(v)) {
+              node.nodeValue = v
+                .replace(/within\s*24\s*hours/gi, 'within 2 hours')
+                .replace(/up\s*to\s*24\s*hours/gi, 'up to 2 hours')
+                .replace(/24\s*hours/gi, '2 hours')
+                .replace(/24\s*घंटे/g, '2 घंटे')
+                .replace(/24\s*घंटों/g, '2 घंटों');
+            }
+          }
+
+          // Enforce Loan Running / Loan Closed visual lock inside AI chat
+          msgBox.querySelectorAll('input[onchange*="customerReuploadDocument"]').forEach(inp => {
+            const oc = inp.getAttribute('onchange') || '';
+            const m = oc.toUpperCase().match(/RNSF\d{3,8}/);
+            if (m) {
+              const app = (getCloudData().applications || []).find(a => a.orderId === m[0]);
+              if (app && window.RNS6E && window.RNS6E.isLoanLocked(app)) {
+                inp.disabled = true;
+                const lockSpan = document.createElement('span');
+                lockSpan.className = 'inline-block px-2.5 py-1 rounded bg-slate-200 text-slate-700 font-extrabold text-[10px]';
+                lockSpan.innerText = `🔒 Re-upload Locked (${app.status})`;
+                inp.replaceWith(lockSpan);
+              }
+            }
+          });
+        };
+
+        const observer = new MutationObserver(() => sanitizeAiDom());
+        observer.observe(msgBox, { childList: true, subtree: true });
+        sanitizeAiDom();
+      }
+
+      // ========================================================================
+      // 9. BOOT INITIALIZATION
+      // ========================================================================
+      window.addEventListener('DOMContentLoaded', () => {
+        setTimeout(() => {
+          attachAiMessageSecurityInterceptor();
+          startAiMessagesLiveObserver();
+          syncAiBannerWithCustomerSession();
+        }, 280);
+      });
+    })();
+  </script>
+<!-- END OF PART 6F-2 -->
 </body>
 </html>
 <!-- END OF PART 6B -->
