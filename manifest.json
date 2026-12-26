@@ -1,0 +1,25 @@
+{
+  "name": "RNS FINANCE - 24 Hour Apply Loan & Helpline",
+  "short_name": "RNS FINANCE",
+  "description": "Personal Loan & Online Shopping EMI Finance Services",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0f172a",
+  "theme_color": "#065f46",
+  "icons": [
+    {
+      "src": "./logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
