@@ -1,6 +1,14 @@
 <!-- START OF PART 1 -->
 <!DOCTYPE html>
 <html lang="en">
+    <!-- PWA APP CONFIGURATION -->
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#065f46">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="RNS FINANCE">
+  <link rel="apple-touch-icon" href="./logo.png">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -13582,6 +13590,92 @@
     })();
   </script>
 <!-- END OF PART 6F-2 -->
+  <!-- START OF PART 6G (PWA SERVICE WORKER + 1-TAP INSTALL APP BUTTON) -->
+  <script>
+    (function installRnsPwaEngine() {
+      if (window._RNS_PWA_INSTALLED) return;
+      window._RNS_PWA_INSTALLED = true;
+
+      let deferredInstallPrompt = null;
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+
+      // 1. Register Service Worker safely
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js', { scope: './' })
+            .catch((err) => console.warn('PWA SW Notice:', err));
+        });
+      }
+
+      // 2. Inject '📲 Install App' Button cleanly in Header (Hidden if already opened as App)
+      function ensureInstallButton() {
+        if (isStandalone) return null;
+        let btn = document.getElementById('btnRnsInstallPwa');
+        if (btn) return btn;
+
+        const waHeaderLink = document.querySelector('#mainTopHeader a[href*="wa.me/917668273774"]:last-of-type');
+        const targetParent = waHeaderLink ? waHeaderLink.parentElement : null;
+        if (!targetParent) return null;
+
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'btnRnsInstallPwa';
+        btn.className = 'hidden px-3.5 py-1.5 rounded-full bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold shadow flex items-center gap-1.5 transition animate-pulse';
+        btn.innerHTML = `<i class="fa-solid fa-download"></i> <span>Install App</span>`;
+        btn.onclick = triggerRnsPwaInstall;
+        targetParent.appendChild(btn);
+        return btn;
+      }
+
+      window.triggerRnsPwaInstall = async function() {
+        if (deferredInstallPrompt) {
+          deferredInstallPrompt.prompt();
+          const choice = await deferredInstallPrompt.userChoice;
+          if (choice && choice.outcome === 'accepted') {
+            const btn = document.getElementById('btnRnsInstallPwa');
+            if (btn) btn.classList.add('hidden');
+            if (typeof showCloudNotification === 'function') {
+              showCloudNotification('📲 RNS FINANCE App Installing on your Phone!');
+            }
+          }
+          deferredInstallPrompt = null;
+        } else if (isIos) {
+          alert('📲 iPhone में ऐप इंस्टॉल करने के लिए:\n1. नीचे Safari के Share (⬆️) बटन पर टैप करें।\n2. "Add to Home Screen" चुनें और Add दबाएँ।');
+        } else {
+          alert('📲 ऐप इंस्टॉल करने के लिए ब्राउज़र के ऊपर दाएँ कोने में ⋮ (Menu) पर टैप करें और "Install App" या "Add to Home Screen" चुनें।');
+        }
+      };
+
+      // 3. Capture Browser Install Event (Android Chrome / Edge / Desktop)
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        const btn = ensureInstallButton();
+        if (btn) btn.classList.remove('hidden');
+      });
+
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        const btn = document.getElementById('btnRnsInstallPwa');
+        if (btn) btn.classList.add('hidden');
+        if (typeof showCloudNotification === 'function') {
+          showCloudNotification('🎉 RNS FINANCE App Installed Successfully!');
+        }
+      });
+
+      // Show button on iOS Safari too
+      window.addEventListener('DOMContentLoaded', () => {
+        setTimeout(() => {
+          const btn = ensureInstallButton();
+          if (btn && isIos && !isStandalone) {
+            btn.classList.remove('hidden');
+          }
+        }, 400);
+      });
+    })();
+  </script>
+<!-- END OF PART 6G -->
 </body>
 </html>
 <!-- END OF PART 6B -->
